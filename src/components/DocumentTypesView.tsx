@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect } from "react";
 import * as Icons from "lucide-react";
+import { getAuthHeaders } from "../services/api.client";
 
 interface Category {
   id: string;
@@ -47,10 +48,7 @@ export default function DocumentTypesView({ currentUser, categories, onRefreshAl
 
   const fetchDocTypes = async () => {
     try {
-      const headers: any = {
-        "Authorization": `Bearer ${currentUser?.id || "u-aime"}`
-      };
-      const response = await fetch("/api/document-types", { headers });
+      const response = await fetch("/api/document-types", { headers: getAuthHeaders() });
       const json = await response.json();
       if (json.success) {
         setDocTypes(json.data);
@@ -77,7 +75,7 @@ export default function DocumentTypesView({ currentUser, categories, onRefreshAl
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${currentUser?.id || "u-aime"}`
+          ...getAuthHeaders()
         },
         body: JSON.stringify({ name, categoryId, description })
       });
@@ -105,7 +103,7 @@ export default function DocumentTypesView({ currentUser, categories, onRefreshAl
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${currentUser?.id || "u-aime"}`
+          ...getAuthHeaders()
         },
         body: JSON.stringify({ isActive: !type.isActive })
       });
@@ -128,7 +126,7 @@ export default function DocumentTypesView({ currentUser, categories, onRefreshAl
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${currentUser?.id || "u-aime"}`
+          ...getAuthHeaders()
         },
         body: JSON.stringify({
           name: editingType.name,
@@ -156,9 +154,7 @@ export default function DocumentTypesView({ currentUser, categories, onRefreshAl
     try {
       const response = await fetch(`/api/document-types/${id}`, {
         method: "DELETE",
-        headers: {
-          "Authorization": `Bearer ${currentUser?.id || "u-aime"}`
-        }
+        headers: getAuthHeaders()
       });
       const json = await response.json();
       if (json.success) {

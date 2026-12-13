@@ -197,21 +197,23 @@ export default function AgenciesView({
                   <Icons.Users className="w-4 h-4 text-[#0052CC]" /> Staff : <strong className="text-slate-800 ml-0.5">{empCount} salariés</strong>
                 </div>
 
-                <div className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex items-center gap-1.5">
                   <button
                     onClick={() => handleEditClick(agency)}
-                    className="p-1.5 bg-slate-100 hover:bg-emerald-50 text-slate-600 hover:text-emerald-600 rounded-lg cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-emerald-50 text-slate-600 hover:text-emerald-600 rounded-xl text-[10.5px] font-bold transition-colors cursor-pointer"
                     title="Modifier l'agence"
                   >
                     <Icons.Edit3 className="w-3.5 h-3.5" />
+                    Modifier
                   </button>
                   <button
                     onClick={() => setDeletingAgency(agency)}
                     disabled={agency.isHeadOffice}
-                    className="p-1.5 bg-slate-100 hover:bg-red-50 text-slate-600 hover:text-red-600 rounded-lg cursor-pointer disabled:opacity-40"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-red-50 text-slate-600 hover:text-red-600 rounded-xl text-[10.5px] font-bold transition-colors cursor-pointer disabled:opacity-40"
                     title="Supprimer l'agence"
                   >
                     <Icons.Trash2 className="w-3.5 h-3.5" />
+                    Supprimer
                   </button>
                 </div>
               </div>

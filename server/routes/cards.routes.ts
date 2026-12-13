@@ -1,10 +1,10 @@
 import type { Express } from "express";
 import type { Database } from "../store/database.js";
 import { addAuditLog } from "../services/audit.service.js";
-import { checkIsVoirTout, getReqUser } from "../middleware/auth.js";
+import { checkIsVoirTout, getReqUser, requirePermission } from "../middleware/auth.js";
 
 export function registerCardsRoutes(app: Express, db: Database): void {
-  app.delete("/api/professional-cards/:id", (req, res) => {
+  app.delete("/api/professional-cards/:id", requirePermission(db, "CARD_GENERATE"), (req, res) => {
     const currentUser = getReqUser(req);
     const { id } = req.params;
     const idx = db.professionalCards.findIndex((c) => c.id === id);
@@ -41,7 +41,7 @@ export function registerCardsRoutes(app: Express, db: Database): void {
     res.json({ success: true, data: cardsWithDetails });
   });
 
-  app.post("/api/professional-cards/generate/:employeeId", (req, res) => {
+  app.post("/api/professional-cards/generate/:employeeId", requirePermission(db, "CARD_GENERATE"), (req, res) => {
     const currentUser = getReqUser(req);
     const empId = req.params.employeeId;
     const employeeObj = db.users.find((u) => u.id === empId);

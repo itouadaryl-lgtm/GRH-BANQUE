@@ -52,7 +52,7 @@ export function registerFinanceRoutes(app: Express, db: Database): void {
       title,
       amount: Number(amount),
       date: new Date().toISOString().substring(0, 10),
-      status: "COMPLETED",
+      status: "PENDING",
       department: department || "Finance globale",
       reference: reference || `REF-${Math.random().toString(36).substr(2, 6).toUpperCase()}`,
       agencyId: agencyId || currentUser.agencyId,

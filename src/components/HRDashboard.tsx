@@ -7,6 +7,7 @@ import React, { useState, useEffect } from "react";
 import * as Icons from "lucide-react";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { toast } from "sonner";
+import { getAuthHeaders } from "../services/api.client";
 
 interface LeaveRequest {
   id: string;
@@ -82,17 +83,19 @@ export default function HRDashboard({ currentUser, employees }: HRDashboardProps
   const syncHRData = async () => {
     setIsLoading(true);
     try {
-      const headers = { Authorization: `Bearer ${currentUser.id}` };
+      const headers = getAuthHeaders();
 
       // Load leaves
       const resLeaves = await fetch("/api/leave-requests", { headers });
       const dataLeaves = await resLeaves.json();
-      if (dataLeaves.success) setLeaves(dataLeaves.data);
+      if (dataLeaves.success)
+        setLeaves(dataLeaves.data.map((l: any) => ({ ...l, status: String(l.status).toLowerCase() })));
 
       // Load recruitment jobs
       const resJobs = await fetch("/api/recruitment/jobs", { headers });
       const dataJobs = await resJobs.json();
-      if (dataJobs.success) setJobs(dataJobs.data);
+      if (dataJobs.success)
+        setJobs(dataJobs.data.map((j: any) => ({ ...j, status: String(j.status).toLowerCase() })));
 
       // Load applications
       const resApps = await fetch("/api/recruitment/applications", { headers });
@@ -119,7 +122,7 @@ export default function HRDashboard({ currentUser, employees }: HRDashboardProps
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${currentUser.id}`
+          ...getAuthHeaders()
         },
         body: JSON.stringify({
           status,
@@ -153,7 +156,7 @@ export default function HRDashboard({ currentUser, employees }: HRDashboardProps
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${currentUser.id}`
+          ...getAuthHeaders()
         },
         body: JSON.stringify({
           title: jobTitleInput,
@@ -184,7 +187,7 @@ export default function HRDashboard({ currentUser, employees }: HRDashboardProps
     try {
       const res = await fetch(`/api/recruitment/jobs/${id}`, {
         method: "DELETE",
-        headers: { Authorization: `Bearer ${currentUser.id}` }
+        headers: getAuthHeaders()
       });
       const data = await res.json();
       if (data.success) {
@@ -204,7 +207,7 @@ export default function HRDashboard({ currentUser, employees }: HRDashboardProps
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${currentUser.id}`
+          ...getAuthHeaders()
         },
         body: JSON.stringify({
           status,
@@ -231,7 +234,7 @@ export default function HRDashboard({ currentUser, employees }: HRDashboardProps
   };
 
   // Computations
-  const activeCount = employees.filter(e => e.status === "active").length;
+  const activeCount = employees.filter(e => String(e.status).toLowerCase() === "active").length;
   const leaveCount = leaves.filter(l => l.status === "approved").length;
   const pendingRequestsCount = leaves.filter(l => l.status === "pending").length;
 

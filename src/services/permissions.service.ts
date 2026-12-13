@@ -94,13 +94,8 @@ export const permissionsService = {
       return true;
     }
 
-    if (userPermissions && userPermissions.includes(permissionRequired)) {
-      return true;
-    }
-
-    // Dynamic list check from roles maps
-    const defaultPerms = ROLE_DEFAULT_PERMISSIONS[userRoleName] || [];
-    return defaultPerms.includes(permissionRequired);
+    // Source de vérité : les permissions du rôle renvoyées par l'API (matrice éditable).
+    return Array.isArray(userPermissions) && userPermissions.includes(permissionRequired);
   },
 
   /**

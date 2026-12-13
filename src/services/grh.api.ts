@@ -1,4 +1,5 @@
-import { api, apiGet, apiMutate, GRH_TOKEN_KEY } from "../services/api.client";
+import { api, apiGet, apiMutate, getAuthHeaders, GRH_TOKEN_KEY } from "../services/api.client";
+import type { ApiResponse } from "../services/api.client";
 import type { Document, Role, SystemParameter, ActivityLog, ProfessionalCard, User, Agency, AccessRequest, Folder } from "../types";
 
 export interface SessionUser {
@@ -42,6 +43,9 @@ export const grhApi = {
   fetchMe: (voirTout = false) => apiGet<SessionUser>("/api/auth/me", voirTout),
   fetchStats: (voirTout = false) => apiGet<Record<string, unknown>>("/api/dashboard/stats", voirTout),
   fetchDocuments: (voirTout = false) => apiGet<Document[]>("/api/documents", voirTout),
+  fetchDeletedDocuments: (voirTout = false) => apiGet<Document[]>("/api/documents?isDeleted=true", voirTout),
+  fetchDocumentTypes: (voirTout = false) => apiGet<any[]>("/api/document-types", voirTout),
+  fetchCategories: (voirTout = false) => apiGet<any[]>("/api/categories", voirTout),
   fetchEmployees: (voirTout = false) => apiGet<User[]>("/api/employees", voirTout),
   fetchRoles: (voirTout = false) => apiGet<Role[]>("/api/roles", voirTout),
   fetchParameters: (voirTout = false) => apiGet<SystemParameter[]>("/api/system-parameters", voirTout),
@@ -51,8 +55,22 @@ export const grhApi = {
   fetchAgencies: (voirTout = false) => apiGet<Agency[]>("/api/agencies", voirTout),
   fetchFolders: (voirTout = false) => apiGet<Folder[]>("/api/folders", voirTout),
 
-  uploadDocument: (payload: unknown, voirTout = false) =>
-    apiMutate<Document>("/api/documents", "POST", payload, voirTout),
+  uploadDocument: async (payload: unknown, voirTout = false): Promise<ApiResponse<Document>> => {
+    if (payload instanceof FormData) {
+      // fetch laisse le navigateur poser le Content-Type multipart avec sa boundary
+      const res = await fetch("/api/documents/upload", {
+        method: "POST",
+        body: payload,
+        headers: getAuthHeaders(voirTout),
+      });
+      const data = (await res.json()) as ApiResponse<Document>;
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.message || "Échec du téléversement du document.");
+      }
+      return data;
+    }
+    return apiMutate<Document>("/api/documents", "POST", payload, voirTout);
+  },
   deleteDocument: (id: string, voirTout = false) =>
     apiMutate(`/api/documents/${id}`, "DELETE", undefined, voirTout),
   restoreDocument: (id: string, voirTout = false) =>
@@ -64,6 +82,10 @@ export const grhApi = {
     apiMutate<ProfessionalCard>(`/api/professional-cards/generate/${employeeId}`, "POST", undefined, voirTout),
   saveRolePermissions: (roleId: string, permissions: string[], voirTout = false) =>
     apiMutate(`/api/roles/${roleId}`, "PUT", { permissions }, voirTout),
+  createRole: (payload: { name: string; description: string }, voirTout = false) =>
+    apiMutate("/api/roles", "POST", payload, voirTout),
+  deleteRole: (roleId: string, voirTout = false) =>
+    apiMutate(`/api/roles/${roleId}`, "DELETE", undefined, voirTout),
   addEmployee: (payload: unknown, voirTout = false) =>
     apiMutate<User>("/api/employees", "POST", payload, voirTout),
   updateEmployee: (id: string, payload: unknown, voirTout = false) =>
@@ -93,6 +115,9 @@ export const grhQueryKeys = {
   me: (voirTout: boolean) => ["grh", "me", voirTout] as const,
   stats: (voirTout: boolean) => ["grh", "stats", voirTout] as const,
   documents: (voirTout: boolean) => ["grh", "documents", voirTout] as const,
+  deletedDocuments: (voirTout: boolean) => ["grh", "deletedDocuments", voirTout] as const,
+  documentTypes: (voirTout: boolean) => ["grh", "documentTypes", voirTout] as const,
+  categories: (voirTout: boolean) => ["grh", "categories", voirTout] as const,
   employees: (voirTout: boolean) => ["grh", "employees", voirTout] as const,
   roles: (voirTout: boolean) => ["grh", "roles", voirTout] as const,
   parameters: (voirTout: boolean) => ["grh", "parameters", voirTout] as const,

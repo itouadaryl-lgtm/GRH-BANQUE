@@ -45,3 +45,22 @@ export function requireAuth(db: Database) {
 export function getReqUser(req: Request): StoreUser {
   return (req as Request & { user: StoreUser }).user;
 }
+
+export function userHasPermission(db: Database, user: StoreUser, permission: string): boolean {
+  const role = db.roles.find((r) => r.id === user.roleId);
+  const perms = (role?.permissions as string[] | undefined) ?? [];
+  return perms.includes("*") || perms.includes(permission);
+}
+
+export function requirePermission(db: Database, permission: string) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const user = getReqUser(req);
+    if (!user || !userHasPermission(db, user, permission)) {
+      return res.status(403).json({
+        success: false,
+        message: "Habilitations insuffisantes pour cette opération.",
+      });
+    }
+    next();
+  };
+}

@@ -22,6 +22,7 @@ interface SidebarItem {
   label: string;
   icon: string;
   requiredPermission?: string;
+  requiredAnyPermission?: string[];
   badge?: string;
   glow?: boolean;
 }
@@ -51,14 +52,14 @@ export default function DynamicSidebar({
       items: [
         { id: "dashboard", label: "Tableau de Bord / Accueil", icon: "LayoutDashboard" },
         { id: "analytics", label: "Données & Analytics", icon: "BarChart3", requiredPermission: "DOCUMENT_READ" },
-        { id: "activity-logs", label: "Journal d'Activités", icon: "ScrollText", requiredPermission: "ROLE_ASSIGN" }
+        { id: "activity-logs", label: "Journal d'Activités", icon: "ScrollText", requiredPermission: "AUDIT_LOG_READ" }
       ]
     },
     {
       title: "Archivage & Modules",
       items: [
-        { id: "documents", label: "Fichiers & Documents", icon: "Files", requiredPermission: "DOCUMENT_READ" },
-        { id: "folders", label: "Dossiers RH", icon: "FolderClosed", requiredPermission: "DOCUMENT_READ" },
+        { id: "documents", label: "Fichiers & Documents", icon: "Files", requiredPermission: "DOCUMENT_READ", requiredAnyPermission: ["OWN_DOCUMENT_READ"] },
+        { id: "folders", label: "Dossiers RH", icon: "FolderClosed", requiredPermission: "DOCUMENT_READ", requiredAnyPermission: ["OWN_DOCUMENT_READ"] },
         { id: "document-types", label: "Gabarits de Documents", icon: "FileCode", requiredPermission: "ROLE_ASSIGN" }
       ]
     },
@@ -100,8 +101,11 @@ export default function DynamicSidebar({
         if (!matchesSearch) return false;
 
         // RBAC verification logic
-        if (item.requiredPermission) {
-          return permissionsService.hasPermission(userRole, userPerms, item.requiredPermission);
+        if (item.requiredPermission || item.requiredAnyPermission) {
+          const codes = [item.requiredPermission, ...(item.requiredAnyPermission || [])].filter(
+            (c): c is string => !!c
+          );
+          return codes.some((code) => permissionsService.hasPermission(userRole, userPerms, code));
         }
 
         return true; // No explicit permission guard -> open tabs

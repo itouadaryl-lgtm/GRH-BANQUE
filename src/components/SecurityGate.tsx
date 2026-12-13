@@ -3,16 +3,19 @@ import * as Icons from "lucide-react";
 
 interface SecurityGateProps {
   permission: string;
+  anyOf?: string[];
   currentUser: { fullName?: string; roleName?: string; permissions?: string[]; agencyId?: string } | null;
   children: React.ReactNode;
 }
 
-export default function SecurityGate({ permission, currentUser, children }: SecurityGateProps) {
+export default function SecurityGate({ permission, anyOf = [], currentUser, children }: SecurityGateProps) {
   const isSuperAdmin = currentUser?.roleName === "SUPER_ADMIN";
+  const accepted = [permission, ...anyOf];
   const hasPerm =
     isSuperAdmin ||
     (currentUser?.permissions &&
-      (currentUser.permissions.includes("*") || currentUser.permissions.includes(permission)));
+      (currentUser.permissions.includes("*") ||
+        accepted.some((p) => currentUser.permissions?.includes(p))));
 
   if (hasPerm) {
     return <>{children}</>;

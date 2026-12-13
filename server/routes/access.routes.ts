@@ -49,7 +49,8 @@ export function registerAccessRoutes(app: Express, db: Database): void {
 
   app.put("/api/access-requests/:id", (req, res) => {
     const currentUser = getReqUser(req);
-    const { status, approverComment } = req.body;
+    const { approverComment } = req.body;
+    const status = String(req.body.status || "").toUpperCase();
     const reqObj = db.accessRequests.find((r) => r.id === req.params.id);
 
     if (!reqObj) {

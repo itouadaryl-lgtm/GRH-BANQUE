@@ -40,6 +40,15 @@ export function useGrhMutations(voirToutActive: boolean) {
         grhApi.saveRolePermissions(roleId, permissions, voirToutActive),
       ...onSuccess,
     }),
+    createRole: useMutation({
+      mutationFn: (payload: { name: string; description: string }) =>
+        grhApi.createRole(payload, voirToutActive),
+      ...onSuccess,
+    }),
+    deleteRole: useMutation({
+      mutationFn: (roleId: string) => grhApi.deleteRole(roleId, voirToutActive),
+      ...onSuccess,
+    }),
     addEmployee: useMutation({
       mutationFn: (payload: unknown) => grhApi.addEmployee(payload, voirToutActive),
       ...onSuccess,

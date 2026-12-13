@@ -87,7 +87,8 @@ export function registerWorkflowRoutes(app: Express, db: Database): void {
   app.put("/api/leave-requests/:id", (req, res) => {
     const currentUser = getReqUser(req);
     const { id } = req.params;
-    const { status, approverComment } = req.body;
+    const { approverComment } = req.body;
+    const status = String(req.body.status || "").toUpperCase();
 
     const idx = db.leaveRequests.findIndex((lr) => lr.id === id);
     if (idx === -1) {

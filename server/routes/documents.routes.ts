@@ -1,7 +1,36 @@
 import type { Express } from "express";
+import path from "path";
+import fs from "fs";
+import crypto from "crypto";
+import multer from "multer";
 import type { Database } from "../store/database.js";
 import { addAuditLog } from "../services/audit.service.js";
-import { checkIsVoirTout, getReqUser } from "../middleware/auth.js";
+import { checkIsVoirTout, getReqUser, requirePermission } from "../middleware/auth.js";
+
+// Répertoire de stockage physique des pièces GED (volume dédié en dev)
+const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(process.cwd(), "uploads");
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+const uploadStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
+  filename: (_req, file, cb) =>
+    cb(null, `${Date.now()}-${crypto.randomBytes(4).toString("hex")}${path.extname(file.originalname)}`),
+});
+const uploadSingle = multer({ storage: uploadStorage, limits: { fileSize: 50 * 1024 * 1024 } });
+
+function canReadDocument(
+  req: Parameters<typeof checkIsVoirTout>[0],
+  db: Database,
+  doc: Record<string, unknown>
+): boolean {
+  const currentUser = getReqUser(req);
+  if (checkIsVoirTout(req, currentUser, db)) return true;
+  if (doc.agencyId !== currentUser.agencyId) return false;
+  const roleObj = db.roles.find((r) => r.id === currentUser.roleId);
+  const perms = (roleObj?.permissions as string[] | undefined) ?? [];
+  if (perms.includes("*") || perms.includes("DOCUMENT_READ")) return true;
+  return perms.includes("OWN_DOCUMENT_READ") && doc.employeeId === currentUser.id;
+}
 
 export function registerDocumentsRoutes(app: Express, db: Database): void {
   app.get("/api/documents", (req, res) => {
@@ -18,6 +47,15 @@ export function registerDocumentsRoutes(app: Express, db: Database): void {
 
     if (!isVoirTout) {
       list = list.filter((d) => d.agencyId === currentUser.agencyId);
+    }
+
+    // Lecture restreinte au dossier personnel (OWN_DOCUMENT_READ) sans DOCUMENT_READ global
+    const roleObj = db.roles.find((r) => r.id === currentUser.roleId);
+    const perms = (roleObj?.permissions as string[] | undefined) ?? [];
+    if (!perms.includes("*") && !perms.includes("DOCUMENT_READ")) {
+      list = perms.includes("OWN_DOCUMENT_READ")
+        ? list.filter((d) => d.employeeId === currentUser.id)
+        : [];
     }
 
     if (search) {
@@ -47,7 +85,7 @@ export function registerDocumentsRoutes(app: Express, db: Database): void {
     res.json({ success: true, data: list });
   });
 
-  app.post("/api/documents", (req, res) => {
+  app.post("/api/documents", requirePermission(db, "DOCUMENT_CREATE"), (req, res) => {
     const currentUser = getReqUser(req);
     const { originalFileName, documentTypeId, employeeId, description, fileSize, mimeType } = req.body;
 
@@ -91,7 +129,100 @@ export function registerDocumentsRoutes(app: Express, db: Database): void {
     res.json({ success: true, message: "Document téléversé et indexé avec succès !", data: newDoc });
   });
 
-  app.delete("/api/documents/:id", (req, res) => {
+  // Import réel d'une pièce : le fichier est stocké sur le volume GED
+  app.post(
+    "/api/documents/upload",
+    requirePermission(db, "DOCUMENT_CREATE"),
+    uploadSingle.single("file"),
+    (req, res) => {
+      const currentUser = getReqUser(req);
+      const file = req.file;
+
+      if (!file) {
+        return res.status(400).json({ success: false, message: "Aucun fichier reçu." });
+      }
+
+      const { documentTypeId, employeeId, description, originalFileName } = req.body;
+      const finalName =
+        (originalFileName as string) || Buffer.from(file.originalname, "latin1").toString("utf8");
+
+      const newDoc = {
+        id: `doc-${Date.now()}`,
+        fileName: finalName,
+        originalFileName: finalName,
+        storedFileName: file.filename,
+        filePath: `/uploads/${file.filename}`,
+        fileSize: file.size,
+        mimeType: file.mimetype || "application/octet-stream",
+        checksum: crypto.createHash("sha256").update(fs.readFileSync(file.path)).digest("hex"),
+        documentTypeId,
+        employeeId: employeeId || currentUser.id,
+        agencyId: currentUser.agencyId,
+        uploadedById: currentUser.id,
+        version: 1,
+        description: description || "Téléversé manuellement",
+        isDeleted: false,
+        uploadDate: new Date().toISOString(),
+      };
+
+      db.documents.unshift(newDoc);
+      addAuditLog(db, currentUser.id, "UPLOAD", "Document", finalName);
+
+      const folderExists = db.folders.find((f) => f.ownerId === employeeId);
+      if (!folderExists && employeeId) {
+        const empUser = db.users.find((u) => u.id === employeeId);
+        db.folders.push({
+          id: `f-${Date.now()}`,
+          name: `Dossier Employé - ${empUser?.fullName || "Collaborateur"}`,
+          type: "EMPLOYEE",
+          ownerId: employeeId,
+          agencyId: currentUser.agencyId,
+          description: `Dossier auto-créé lors de l'upload`,
+          isDeleted: false,
+          createdAt: new Date().toISOString(),
+        });
+      }
+
+      db.scheduleSave();
+      res.json({
+        success: true,
+        message: "Document téléversé et indexé avec succès !",
+        data: newDoc,
+      });
+    }
+  );
+
+  // Téléchargement du fichier original importé
+  app.get("/api/documents/:id/download", (req, res) => {
+    const currentUser = getReqUser(req);
+    const doc = db.documents.find((d) => d.id === req.params.id);
+
+    if (!doc || doc.isDeleted) {
+      return res.status(404).json({ success: false, message: "Document non trouvé" });
+    }
+    if (!canReadDocument(req, db, doc)) {
+      return res.status(403).json({ success: false, message: "Accès refusé à ce document." });
+    }
+
+    const storedFileName = doc.storedFileName as string | undefined;
+    if (!storedFileName) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Fichier source non disponible pour cette archive." });
+    }
+
+    const fullPath = path.join(UPLOAD_DIR, path.basename(storedFileName));
+    if (!fs.existsSync(fullPath)) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Fichier source introuvable sur le coffre-fort." });
+    }
+
+    addAuditLog(db, currentUser.id, "DOWNLOAD", "Document", doc.originalFileName as string);
+    return res.download(fullPath, doc.originalFileName as string);
+  });
+
+  app.delete("/api/documents/:id", requirePermission(db, "DOCUMENT_DELETE"), (req, res) => {
     const currentUser = getReqUser(req);
     const doc = db.documents.find((d) => d.id === req.params.id);
 
@@ -109,7 +240,7 @@ export function registerDocumentsRoutes(app: Express, db: Database): void {
     res.json({ success: true, message: "Document déplacé vers la Corbeille." });
   });
 
-  app.post("/api/documents/:id/restore", (req, res) => {
+  app.post("/api/documents/:id/restore", requirePermission(db, "DOCUMENT_RESTORE"), (req, res) => {
     const currentUser = getReqUser(req);
     const doc = db.documents.find((d) => d.id === req.params.id);
 
@@ -127,7 +258,7 @@ export function registerDocumentsRoutes(app: Express, db: Database): void {
     res.json({ success: true, message: "Document restauré avec succès !" });
   });
 
-  app.delete("/api/documents/:id/permanent", (req, res) => {
+  app.delete("/api/documents/:id/permanent", requirePermission(db, "DOCUMENT_DELETE"), (req, res) => {
     const currentUser = getReqUser(req);
     const docIndex = db.documents.findIndex((d) => d.id === req.params.id);
 
@@ -136,6 +267,10 @@ export function registerDocumentsRoutes(app: Express, db: Database): void {
     }
 
     const doc = db.documents[docIndex];
+    if (doc.storedFileName) {
+      const storedPath = path.join(UPLOAD_DIR, path.basename(doc.storedFileName as string));
+      if (fs.existsSync(storedPath)) fs.unlinkSync(storedPath);
+    }
     db.documents.splice(docIndex, 1);
 
     addAuditLog(db, currentUser.id, "PERM_DELETE", "Document", doc.originalFileName as string);
@@ -143,17 +278,17 @@ export function registerDocumentsRoutes(app: Express, db: Database): void {
     res.json({ success: true, message: "Document définitivement purgé du disque." });
   });
 
-  app.delete("/api/trash/empty", (req, res) => {
+  app.delete("/api/trash/empty", requirePermission(db, "DOCUMENT_DELETE"), (req, res) => {
     const currentUser = getReqUser(req);
     const deletedCount = db.documents.filter((d) => d.isDeleted).length;
-    db.documents = db.documents.filter((d) => !d.isDeleted);
+    db.documents.splice(0, db.documents.length, ...db.documents.filter((d) => !d.isDeleted));
 
     addAuditLog(db, currentUser.id, "PERM_DELETE", "Corbeille", `${deletedCount} documents purgés`);
     db.scheduleSave();
     res.json({ success: true, message: "La corbeille a été vidée." });
   });
 
-  app.put("/api/documents/:id", (req, res) => {
+  app.put("/api/documents/:id", requirePermission(db, "DOCUMENT_UPDATE"), (req, res) => {
     const currentUser = getReqUser(req);
     const { id } = req.params;
     const { originalFileName, documentTypeId, employeeId, description, fileSize, mimeType, version } =
@@ -257,7 +392,7 @@ export function registerDocumentsRoutes(app: Express, db: Database): void {
     res.status(404).json({ success: false, message: "Type de document non trouvé" });
   });
 
-  app.delete("/api/activity-logs/:id", (req, res) => {
+  app.delete("/api/activity-logs/:id", requirePermission(db, "*"), (req, res) => {
     const { id } = req.params;
     const idx = db.activityLogs.findIndex((l) => l.id === id);
     if (idx !== -1) {

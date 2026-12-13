@@ -2,7 +2,7 @@ import type { Express } from "express";
 import bcrypt from "bcryptjs";
 import type { Database } from "../store/database.js";
 import { addAuditLog } from "../services/audit.service.js";
-import { checkIsVoirTout, getReqUser } from "../middleware/auth.js";
+import { checkIsVoirTout, getReqUser, requirePermission } from "../middleware/auth.js";
 
 const DEFAULT_PASSWORD_HASH = bcrypt.hashSync("123", 12);
 
@@ -18,7 +18,7 @@ export function registerEmployeesRoutes(app: Express, db: Database): void {
     res.json({ success: true, data: safe });
   });
 
-  app.put("/api/employees/:id", (req, res) => {
+  app.put("/api/employees/:id", requirePermission(db, "EMPLOYEE_UPDATE"), (req, res) => {
     const currentUser = getReqUser(req);
     const { id } = req.params;
     const {
@@ -55,7 +55,7 @@ export function registerEmployeesRoutes(app: Express, db: Database): void {
         position: position !== undefined ? position : db.users[userIdx].position,
         agencyId: agencyId !== undefined ? agencyId : db.users[userIdx].agencyId,
         roleId: roleId !== undefined ? roleId : db.users[userIdx].roleId,
-        status: status !== undefined ? status : db.users[userIdx].status,
+        status: status !== undefined ? String(status).toUpperCase() : db.users[userIdx].status,
         photoUrl: photoUrl !== undefined ? photoUrl : db.users[userIdx].photoUrl,
       };
       addAuditLog(db, currentUser.id, "UPDATE", "User", db.users[userIdx].fullName);
@@ -66,7 +66,7 @@ export function registerEmployeesRoutes(app: Express, db: Database): void {
     res.status(404).json({ success: false, message: "Collaborateur introuvable" });
   });
 
-  app.delete("/api/employees/:id", (req, res) => {
+  app.delete("/api/employees/:id", requirePermission(db, "EMPLOYEE_UPDATE"), (req, res) => {
     const currentUser = getReqUser(req);
     const { id } = req.params;
     const userIdx = db.users.findIndex((u) => u.id === id);
@@ -80,7 +80,7 @@ export function registerEmployeesRoutes(app: Express, db: Database): void {
     res.status(404).json({ success: false, message: "Collaborateur introuvable" });
   });
 
-  app.post("/api/employees", (req, res) => {
+  app.post("/api/employees", requirePermission(db, "EMPLOYEE_CREATE"), (req, res) => {
     const currentUser = getReqUser(req);
     const {
       matricule,
@@ -95,7 +95,15 @@ export function registerEmployeesRoutes(app: Express, db: Database): void {
       agencyId,
       roleId,
       status,
+      photoUrl,
     } = req.body;
+
+    if (!matricule || !email || !firstName || !lastName) {
+      return res.status(400).json({
+        success: false,
+        message: "Matricule, email, nom et prénom sont obligatoires.",
+      });
+    }
 
     if (db.users.some((u) => u.matricule === matricule)) {
       return res.status(400).json({ success: false, message: "Un collaborateur possède déjà ce matricule !" });
@@ -110,6 +118,7 @@ export function registerEmployeesRoutes(app: Express, db: Database): void {
       lastName,
       fullName: `${firstName} ${lastName}`,
       photoUrl:
+        photoUrl ||
         "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&q=80&w=150",
       phone,
       birthDate,
@@ -118,7 +127,7 @@ export function registerEmployeesRoutes(app: Express, db: Database): void {
       position,
       agencyId: agencyId || currentUser.agencyId,
       roleId: roleId || "role-employee",
-      status: status || "ACTIVE",
+      status: String(status || "ACTIVE").toUpperCase(),
       failedLoginAttempts: 0,
     };
 

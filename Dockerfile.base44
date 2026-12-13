@@ -1,0 +1,10 @@
+# Image de développement Base44 — dépendances uniquement.
+# Le code source est monté en volume par docker-compose.base44.yml.
+FROM node:22
+
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+
+EXPOSE 3000

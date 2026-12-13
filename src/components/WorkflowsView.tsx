@@ -6,6 +6,7 @@
 import React, { useState } from "react";
 import * as Icons from "lucide-react";
 import { Document, AccessRequest } from "../types";
+import { getAuthHeaders } from "../services/api.client";
 
 interface WorkflowsViewProps {
   currentUser: any;
@@ -53,7 +54,7 @@ export default function WorkflowsView({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${currentUser?.id || "u-aime"}`
+          ...getAuthHeaders()
         },
         body: JSON.stringify({
           documentId: selectedDocId,
@@ -87,7 +88,7 @@ export default function WorkflowsView({
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${currentUser?.id || "u-aime"}`
+          ...getAuthHeaders()
         },
         body: JSON.stringify({
           status,
@@ -116,7 +117,7 @@ export default function WorkflowsView({
   });
 
   // Check if current user can approve (admins or DRH have processing high privileges)
-  const canApprove = ["SUPER_ADMIN", "RH_MANAGER"].includes(currentUser?.roleName || "EMPLOYEE");
+  const canApprove = ["SUPER_ADMIN", "DRH", "RH_MANAGER"].includes(currentUser?.roleName || "EMPLOYEE");
 
   return (
     <div className="space-y-6 animate-slide-up pb-12 text-xs font-semibold">

@@ -42,7 +42,11 @@ export class JsonStore {
   writeSync(payload: StorePayload): void {
     const dir = path.dirname(this.storePath);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(this.storePath, JSON.stringify(payload, null, 2), "utf-8");
+    // Écriture atomique : un fichier temporaire puis un renommage, afin qu'une
+    // lecture concurrente ou un arrêt brutal ne corrompe jamais le coffre.
+    const tmpPath = `${this.storePath}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(payload, null, 2), "utf-8");
+    fs.renameSync(tmpPath, this.storePath);
     this.cache = payload;
   }
 

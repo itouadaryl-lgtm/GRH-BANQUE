@@ -6,6 +6,7 @@
 import React, { useState, useEffect } from "react";
 import * as Icons from "lucide-react";
 import { toast } from "sonner";
+import { getAuthHeaders } from "../services/api.client";
 
 interface LeaveRequest {
   id: string;
@@ -52,7 +53,7 @@ export default function EmployeeDashboard({ currentUser }: EmployeeDashboardProp
   const refreshEmployeeData = async () => {
     setIsLoading(true);
     try {
-      const headers = { Authorization: `Bearer ${currentUser.id}` };
+      const headers = getAuthHeaders();
 
       // Get leaves
       const resLeaves = await fetch("/api/leave-requests", { headers });
@@ -89,7 +90,7 @@ export default function EmployeeDashboard({ currentUser }: EmployeeDashboardProp
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${currentUser.id}`
+          ...getAuthHeaders()
         },
         body: JSON.stringify({
           type: leaveType,
@@ -117,7 +118,7 @@ export default function EmployeeDashboard({ currentUser }: EmployeeDashboardProp
     try {
       await fetch(`/api/notifications/${id}/read`, {
         method: "PUT",
-        headers: { Authorization: `Bearer ${currentUser.id}` }
+        headers: getAuthHeaders()
       });
       refreshEmployeeData();
     } catch (e) {
@@ -130,7 +131,7 @@ export default function EmployeeDashboard({ currentUser }: EmployeeDashboardProp
     try {
       await fetch(`/api/notifications/${id}`, {
         method: "DELETE",
-        headers: { Authorization: `Bearer ${currentUser.id}` }
+        headers: getAuthHeaders()
       });
       toast.success("Notification effacée.");
       refreshEmployeeData();

@@ -35,6 +35,13 @@ export function registerAdminRoutes(app: Express, db: Database): void {
 
   app.post("/api/admin/reset", (req, res) => {
     const currentUser = getReqUser(req);
+    const roleObj = db.roles.find((r) => r.id === currentUser.roleId);
+    if (roleObj?.name !== "SUPER_ADMIN") {
+      return res.status(403).json({
+        success: false,
+        message: "Action réservée au Super Administrateur.",
+      });
+    }
     db.resetDynamicData(currentUser.id);
 
     addAuditLog(
@@ -72,20 +79,30 @@ export function registerAdminRoutes(app: Express, db: Database): void {
       });
     }
 
-    const countFactor = isVoirTout ? 1.0 : currentUser.agencyId === "ag-siege" ? 0.65 : 0.15;
-    const totalDocs = Math.round(filteredDocs.length + 1240 * countFactor);
-    const activeEmployees = Math.round(filteredUsers.length + 312 * countFactor);
+    const totalDocs = filteredDocs.length;
+    const activeEmployees = filteredUsers.length;
     const totalAgencies = isVoirTout ? db.agencies.length : 1;
-    const totalFoldersVal = Math.round(filteredFolders.length + 400 * countFactor);
-    const pendingRequests = Math.round(filteredRequests.length + 20 * countFactor);
+    const totalFoldersVal = filteredFolders.length;
+    const pendingRequests = filteredRequests.length;
 
-    const distribution = [
-      { name: "Contrats de travail", count: Math.round(totalDocs * 0.35), percent: 35 },
-      { name: "Fiches de paie", count: Math.round(totalDocs * 0.25), percent: 25 },
-      { name: "Attestations", count: Math.round(totalDocs * 0.15), percent: 15 },
-      { name: "Documents CNSS", count: Math.round(totalDocs * 0.15), percent: 15 },
-      { name: "Autres", count: Math.round(totalDocs * 0.1), percent: 10 },
-    ];
+    // Répartition réelle des documents actifs par type indexé.
+    const typeCounts = new Map<string, number>();
+    for (const doc of filteredDocs) {
+      const typeId = String(doc.documentTypeId ?? "");
+      typeCounts.set(typeId, (typeCounts.get(typeId) ?? 0) + 1);
+    }
+    const distribution = Array.from(typeCounts.entries())
+      .map(([typeId, count]) => ({
+        name:
+          String(
+            (db.documentTypes.find((type) => type.id === typeId) as { name?: string } | undefined)
+              ?.name ?? "Non classé"
+          ),
+        count,
+        percent: totalDocs ? Math.round((count / totalDocs) * 100) : 0,
+      }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 5);
 
     res.json({
       success: true,

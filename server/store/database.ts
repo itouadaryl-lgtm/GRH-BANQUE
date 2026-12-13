@@ -1,9 +1,28 @@
 // server/store/database.ts
 
-import { DualStore, type StoreUser } from "./dual-store.js";
+import { DualStore } from "./dual-store.js";
 import type { StorePayload } from "./collections.js";
 
-export type { StoreUser };
+export interface StoreUser {
+  id: string;
+  matricule: string;
+  email: string;
+  fullName: string;
+  firstName?: string;
+  lastName?: string;
+  passwordHash?: string;
+  roleId: string;
+  agencyId?: string;
+  status?: string;
+  phone?: string;
+  birthDate?: string;
+  hireDate?: string;
+  department?: string;
+  position?: string;
+  photoUrl?: string;
+  failedLoginAttempts?: number;
+  [key: string]: unknown;
+}
 export { DualStore, DualStoreError } from "./dual-store.js";
 
 export class Database {
@@ -85,27 +104,27 @@ export class Database {
   }
 
   resetDynamicData(currentUserId: string): void {
-    this.folders = [];
-    this.documents = [];
-    this.accessRequests = [];
-    this.activityLogs = [];
-    this.professionalCards = [];
-    this.chatMessages = [
-      {
-        id: "m-reset-" + Date.now(),
-        userId: currentUserId,
-        sessionId: "sess-default",
-        role: "model",
-        message:
-          "Bonjour ! Je suis ARHI (Archives RH Intelligent), votre conseiller IA AFG BANK. Toutes les données d'archives ont été réinitialisées à zéro. Comment puis-je vous aider aujourd'hui ?",
-        sentAt: new Date().toISOString(),
-      },
-    ];
-    this.leaveRequests = [];
-    this.recruitmentJobs = [];
-    this.recruitmentApplications = [];
-    this.financeTransactions = [];
-    this.userNotifications = [];
+    // Mutations en place : les tableaux sont partagés avec le cache du DualStore.
+    const empty = (list: Record<string, unknown>[]) => list.splice(0, list.length);
+    empty(this.folders);
+    empty(this.documents);
+    empty(this.accessRequests);
+    empty(this.activityLogs);
+    empty(this.professionalCards);
+    this.chatMessages.splice(0, this.chatMessages.length, {
+      id: "m-reset-" + Date.now(),
+      userId: currentUserId,
+      sessionId: "sess-default",
+      role: "model",
+      message:
+        "Bonjour ! Je suis ARHI (Archives RH Intelligent), votre conseiller IA AFG BANK. Toutes les données d'archives ont été réinitialisées à zéro. Comment puis-je vous aider aujourd'hui ?",
+      sentAt: new Date().toISOString(),
+    });
+    empty(this.leaveRequests);
+    empty(this.recruitmentJobs);
+    empty(this.recruitmentApplications);
+    empty(this.financeTransactions);
+    empty(this.userNotifications);
     this.scheduleSave();
   }
 
