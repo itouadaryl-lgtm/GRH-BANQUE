@@ -25,6 +25,24 @@ export function useGrhQueries(voirToutActive: boolean) {
     enabled,
   });
 
+  const deletedDocuments = useQuery({
+    queryKey: grhQueryKeys.deletedDocuments(voirToutActive),
+    queryFn: () => grhApi.fetchDeletedDocuments(voirToutActive),
+    enabled,
+  });
+
+  const documentTypes = useQuery({
+    queryKey: grhQueryKeys.documentTypes(voirToutActive),
+    queryFn: () => grhApi.fetchDocumentTypes(voirToutActive),
+    enabled,
+  });
+
+  const categories = useQuery({
+    queryKey: grhQueryKeys.categories(voirToutActive),
+    queryFn: () => grhApi.fetchCategories(voirToutActive),
+    enabled,
+  });
+
   const employees = useQuery({
     queryKey: grhQueryKeys.employees(voirToutActive),
     queryFn: () => grhApi.fetchEmployees(voirToutActive),
@@ -81,12 +99,18 @@ export function useGrhQueries(voirToutActive: boolean) {
     currentUser: me.data ?? null,
     stats: stats.data ?? null,
     documents: documents.data ?? [],
+    deletedDocuments: deletedDocuments.data ?? [],
+    documentTypes: documentTypes.data ?? [],
+    categories: categories.data ?? [],
     employees: employees.data ?? [],
     roles: roles.data ?? [],
     parameters: parameters.data ?? [],
     activityLogs: activityLogs.data ?? [],
     generatedCards: generatedCards.data ?? [],
-    accessRequests: (accessRequests.data ?? []) as AccessRequest[],
+    accessRequests: ((accessRequests.data ?? []) as AccessRequest[]).map((r) => ({
+      ...r,
+      status: String(r.status).toLowerCase() as AccessRequest["status"],
+    })),
     agencies: (agencies.data ?? []) as Agency[],
     folders: (folders.data ?? []) as Folder[],
     isLoading,
@@ -95,6 +119,9 @@ export function useGrhQueries(voirToutActive: boolean) {
       me.refetch();
       stats.refetch();
       documents.refetch();
+      deletedDocuments.refetch();
+      documentTypes.refetch();
+      categories.refetch();
       employees.refetch();
       roles.refetch();
       parameters.refetch();

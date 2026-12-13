@@ -1,11 +1,11 @@
 import type { Express } from "express";
 import type { Database } from "../store/database.js";
 import { addAuditLog } from "../services/audit.service.js";
-import { getReqUser } from "../middleware/auth.js";
+import { getReqUser, requirePermission } from "../middleware/auth.js";
 import { apiCache, CACHE_KEYS } from "../services/cache.service.js";
 
 export function registerRolesRoutes(app: Express, db: Database): void {
-  app.post("/api/roles", (req, res) => {
+  app.post("/api/roles", requirePermission(db, "ROLE_ASSIGN"), (req, res) => {
     const currentUser = getReqUser(req);
     const { name, description, permissions } = req.body;
     const newRole = {
@@ -21,7 +21,7 @@ export function registerRolesRoutes(app: Express, db: Database): void {
     res.json({ success: true, message: "Nouveau rôle d'accès configuré !", data: newRole });
   });
 
-  app.delete("/api/roles/:id", (req, res) => {
+  app.delete("/api/roles/:id", requirePermission(db, "ROLE_ASSIGN"), (req, res) => {
     const currentUser = getReqUser(req);
     const { id } = req.params;
     if (id === "role-super-admin" || id === "role-drh") {
@@ -82,7 +82,7 @@ export function registerRolesRoutes(app: Express, db: Database): void {
     res.json({ success: true, data: db.roles });
   });
 
-  app.put("/api/roles/:id", (req, res) => {
+  app.put("/api/roles/:id", requirePermission(db, "ROLE_ASSIGN"), (req, res) => {
     const currentUser = getReqUser(req);
     const { permissions } = req.body;
     const role = db.roles.find((r) => r.id === req.params.id);

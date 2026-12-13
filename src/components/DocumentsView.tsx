@@ -17,7 +17,7 @@ interface DocumentsViewProps {
   categories: any[];
   documentTypes: any[];
   employees: any[];
-  onUpload: (payload: any) => void;
+  onUpload: (payload: any) => Promise<unknown> | void;
   onDelete: (id: string) => void;
   selectedEmployeeIdForFilter?: string;
   onSelectEmployeeIdForFilter?: (id: string) => void;
@@ -322,25 +322,29 @@ export default function DocumentsView({
     }
   };
 
-  const handleSubmitUpload = (e: React.FormEvent) => {
+  const handleSubmitUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!fileName || !docType) return;
 
-    onUpload({
-      originalFileName: fileName,
-      documentTypeId: docType,
-      employeeId: employeeId || currentUser?.id,
-      description,
-      fileSize,
-      mimeType: fileMime
-    });
-
-    // Reset settings
-    setFileName("");
-    setDocType("");
-    setEmployeeId("");
-    setDescription("");
-    setShowUploadModal(false);
+    try {
+      await onUpload({
+        originalFileName: fileName,
+        documentTypeId: docType,
+        employeeId: employeeId || currentUser?.id,
+        description,
+        fileSize,
+        mimeType: fileMime
+      });
+      toast.success("Document archivé avec succès.");
+      // Reset settings
+      setFileName("");
+      setDocType("");
+      setEmployeeId("");
+      setDescription("");
+      setShowUploadModal(false);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Échec du téléversement du document.");
+    }
   };
 
   return (

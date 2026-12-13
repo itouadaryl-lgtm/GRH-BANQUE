@@ -35,6 +35,13 @@ export function registerAdminRoutes(app: Express, db: Database): void {
 
   app.post("/api/admin/reset", (req, res) => {
     const currentUser = getReqUser(req);
+    const roleObj = db.roles.find((r) => r.id === currentUser.roleId);
+    if (roleObj?.name !== "SUPER_ADMIN") {
+      return res.status(403).json({
+        success: false,
+        message: "Action réservée au Super Administrateur.",
+      });
+    }
     db.resetDynamicData(currentUser.id);
 
     addAuditLog(
@@ -72,12 +79,11 @@ export function registerAdminRoutes(app: Express, db: Database): void {
       });
     }
 
-    const countFactor = isVoirTout ? 1.0 : currentUser.agencyId === "ag-siege" ? 0.65 : 0.15;
-    const totalDocs = Math.round(filteredDocs.length + 1240 * countFactor);
-    const activeEmployees = Math.round(filteredUsers.length + 312 * countFactor);
+    const totalDocs = filteredDocs.length;
+    const activeEmployees = filteredUsers.length;
     const totalAgencies = isVoirTout ? db.agencies.length : 1;
-    const totalFoldersVal = Math.round(filteredFolders.length + 400 * countFactor);
-    const pendingRequests = Math.round(filteredRequests.length + 20 * countFactor);
+    const totalFoldersVal = filteredFolders.length;
+    const pendingRequests = filteredRequests.length;
 
     const distribution = [
       { name: "Contrats de travail", count: Math.round(totalDocs * 0.35), percent: 35 },

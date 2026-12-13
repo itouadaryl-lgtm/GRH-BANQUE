@@ -1,10 +1,10 @@
 import type { Express } from "express";
 import type { Database } from "../store/database.js";
 import { addAuditLog } from "../services/audit.service.js";
-import { getReqUser } from "../middleware/auth.js";
+import { getReqUser, requirePermission } from "../middleware/auth.js";
 
 export function registerParametersRoutes(app: Express, db: Database): void {
-  app.post("/api/system-parameters", (req, res) => {
+  app.post("/api/system-parameters", requirePermission(db, "ROLE_ASSIGN"), (req, res) => {
     const currentUser = getReqUser(req);
     const { paramKey, paramValue, description, paramType } = req.body;
     if (!paramKey) return res.status(400).json({ success: false, message: "Clé du paramètre obligatoire." });
@@ -22,7 +22,7 @@ export function registerParametersRoutes(app: Express, db: Database): void {
     res.json({ success: true, message: "Paramètre système créé !", data: newParam });
   });
 
-  app.delete("/api/system-parameters/:paramKey", (req, res) => {
+  app.delete("/api/system-parameters/:paramKey", requirePermission(db, "ROLE_ASSIGN"), (req, res) => {
     const currentUser = getReqUser(req);
     const { paramKey } = req.params;
     const idx = db.systemParameters.findIndex((p) => p.paramKey === paramKey);
@@ -35,7 +35,7 @@ export function registerParametersRoutes(app: Express, db: Database): void {
     res.status(404).json({ success: false, message: "Paramètre introuvable" });
   });
 
-  app.put("/api/system-parameters/:paramKey", (req, res) => {
+  app.put("/api/system-parameters/:paramKey", requirePermission(db, "ROLE_ASSIGN"), (req, res) => {
     const currentUser = getReqUser(req);
     const { paramValue } = req.body;
     const param = db.systemParameters.find((p) => p.paramKey === req.params.paramKey);

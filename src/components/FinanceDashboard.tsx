@@ -7,6 +7,7 @@ import React, { useState, useEffect } from "react";
 import * as Icons from "lucide-react";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { toast } from "sonner";
+import { getAuthHeaders } from "../services/api.client";
 
 interface Transaction {
   id: string;
@@ -14,7 +15,7 @@ interface Transaction {
   title: string;
   amount: number;
   date: string;
-  status: "pending" | "COMPLETED" | "CANCELLED";
+  status: "PENDING" | "COMPLETED" | "CANCELLED";
   department: string;
   reference: string;
   agencyId: string;
@@ -52,9 +53,8 @@ export default function FinanceDashboard({ currentUser }: FinanceDashboardProps)
   const fetchTransactions = async () => {
     setIsLoading(true);
     try {
-      const token = `Bearer ${currentUser.id}`;
       const res = await fetch("/api/finance/transactions", {
-        headers: { Authorization: token }
+        headers: getAuthHeaders()
       });
       const payload = await res.json();
       if (payload.success) {
@@ -83,12 +83,11 @@ export default function FinanceDashboard({ currentUser }: FinanceDashboardProps)
     }
 
     try {
-      const token = `Bearer ${currentUser.id}`;
       const res = await fetch("/api/finance/transactions", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: token
+          ...getAuthHeaders()
         },
         body: JSON.stringify({
           type: txType,
@@ -119,12 +118,11 @@ export default function FinanceDashboard({ currentUser }: FinanceDashboardProps)
   // Change operation status (validate/cancel)
   const handleUpdateStatus = async (id: string, nextStatus: "CANCELLED" | "COMPLETED") => {
     try {
-      const token = `Bearer ${currentUser.id}`;
       const res = await fetch(`/api/finance/transactions/${id}/status`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
-          Authorization: token
+          ...getAuthHeaders()
         },
         body: JSON.stringify({ status: nextStatus })
       });
@@ -146,10 +144,9 @@ export default function FinanceDashboard({ currentUser }: FinanceDashboardProps)
       return;
     }
     try {
-      const token = `Bearer ${currentUser.id}`;
       const res = await fetch(`/api/finance/transactions/${id}`, {
         method: "DELETE",
-        headers: { Authorization: token }
+        headers: getAuthHeaders()
       });
       const data = await res.json();
       if (data.success) {
@@ -202,7 +199,7 @@ export default function FinanceDashboard({ currentUser }: FinanceDashboardProps)
     .filter(t => (t.type === "OVERHEAD" || t.type === "INVESTMENT") && t.status !== "CANCELLED")
     .reduce((sum, t) => sum + t.amount, 0);
 
-  const pendingCount = transactions.filter(t => t.status === "pending").length;
+  const pendingCount = transactions.filter(t => t.status === "PENDING").length;
 
   // Aggregate monthly amounts for chart
   const aggregatedMonths = transactions.reduce((acc: any, t) => {
@@ -517,16 +514,16 @@ export default function FinanceDashboard({ currentUser }: FinanceDashboardProps)
                             <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold font-mono ${
                               tx.status === "COMPLETED"
                                 ? "bg-emerald-50 text-emerald-600"
-                                : tx.status === "pending"
+                                : tx.status === "PENDING"
                                 ? "bg-amber-50 text-amber-600 animate-pulse"
                                 : "bg-rose-50 text-rose-500"
                             }`}>
-                              {tx.status === "COMPLETED" ? "Exécuté" : tx.status === "pending" ? "En attente" : "Annulé"}
+                              {tx.status === "COMPLETED" ? "Exécuté" : tx.status === "PENDING" ? "En attente" : "Annulé"}
                             </span>
                           </td>
                           <td className="text-right">
                             <div className="flex justify-end gap-1.5">
-                              {tx.status === "pending" && (
+                              {tx.status === "PENDING" && (
                                 <button
                                   onClick={() => handleUpdateStatus(tx.id, "COMPLETED")}
                                   className="p-1 text-emerald-600 hover:bg-emerald-50 rounded-lg cursor-pointer"

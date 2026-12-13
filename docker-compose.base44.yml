@@ -1,0 +1,61 @@
+# Environnement de développement Base44 — AFG BANK Archives RH
+# Le serveur Express + Vite tourne depuis les sources montées (hot reload).
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: archives_rh
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - pg-data-base44:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d archives_rh"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: on-failure
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.base44
+    command: ["sh", "-ec", "exec npm run dev"]
+    ports:
+      - "3000:3000"
+    volumes:
+      - .:/app
+      - node-modules-base44:/app/node_modules
+    environment:
+      NODE_ENV: development
+      PORT: "3000"
+      POSTGRES_ENABLED: "true"
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/archives_rh
+      BCRYPT_ROUNDS: "12"
+      JWT_EXPIRES_IN: 12h
+      DATA_DIR: /app/data
+      UPLOAD_DIR: /app/uploads
+      # Vite : autorise l'hôte du proxy de prévisualisation Base44
+      __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: ".${BASE44_SANDBOX_HOST_DOMAIN}"
+      BASE44_PREVIEW_MODE:
+    env_file:
+      - ./.env.base44-defaults
+      - /run/base44/app.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "node -e \"fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    restart: on-failure
+
+volumes:
+  pg-data-base44:
+  node-modules-base44:

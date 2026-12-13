@@ -6,6 +6,7 @@
 import React, { useState } from "react";
 import * as Icons from "lucide-react";
 import { SystemParameter } from "../types";
+import { getAuthHeaders } from "../services/api.client";
 
 interface ParametersViewProps {
   parameters: SystemParameter[];
@@ -38,7 +39,8 @@ export default function ParametersView({ parameters, onSaveParameter }: Paramete
       const response = await fetch("/api/admin/reset", {
         method: "POST",
         headers: {
-          "Content-Type": "application/json"
+          "Content-Type": "application/json",
+          ...getAuthHeaders()
         }
       });
       const data = await response.json();

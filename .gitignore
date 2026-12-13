@@ -7,3 +7,4 @@ data/store.json
 *.log
 .env*
 !.env.example
+!.env.base44-defaults

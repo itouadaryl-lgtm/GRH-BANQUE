@@ -30,6 +30,7 @@ interface EmployeesViewProps {
 
 // Validation Zod de l'ID d'Accréditation Nationale
 const employeeSchema = z.object({
+  matricule: z.string().min(3, "Le matricule national AFG est obligatoire"),
   lastName: z.string().min(2, "Le nom doit comporter au moins 2 caractères (normes AFG)"),
   firstName: z.string().min(2, "Le prénom doit comporter au moins 2 caractères"),
   email: z.string().email("Adresse email professionnelle invalide (ex: nom@afgbank.ga)"),
@@ -96,6 +97,7 @@ export default function EmployeesView({
   } = useForm<EmployeeFormData>({
     resolver: zodResolver(employeeSchema),
     defaultValues: {
+      matricule: "",
       lastName: "",
       firstName: "",
       email: "",
@@ -116,6 +118,7 @@ export default function EmployeesView({
     setPhotoQualityScore(96);
     setIsFaceDetected(true);
     reset({
+      matricule: emp.matricule,
       lastName: emp.lastName,
       firstName: emp.firstName,
       email: emp.email,
@@ -124,7 +127,7 @@ export default function EmployeesView({
       hireDate: emp.hireDate || new Date().toISOString().substring(0, 10),
       department: emp.department,
       position: emp.position,
-      status: emp.status,
+      status: String(emp.status || "ACTIVE").toLowerCase() as EmployeeFormData["status"],
       agencyId: emp.agencyId || "ag-libreville"
     });
     setShowAddModal(true);
@@ -137,6 +140,7 @@ export default function EmployeesView({
     setPhotoQualityScore(null);
     setIsFaceDetected(false);
     reset({
+      matricule: `AFG${Date.now().toString().slice(-6)}`,
       lastName: "",
       firstName: "",
       email: "@afgbank.ga",
@@ -158,10 +162,10 @@ export default function EmployeesView({
 
   const filteredEmployees = employees.filter(e => {
     const matchesSearch = e.fullName.toLowerCase().includes(searchTerm.toLowerCase()) || 
-                          e.matricule.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                          String(e.matricule || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
                           e.position.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesDept = selectedDepartment ? e.department === selectedDepartment : true;
-    const matchesStatus = selectedStatus ? e.status === selectedStatus : true;
+    const matchesStatus = selectedStatus ? String(e.status).toUpperCase() === selectedStatus.toUpperCase() : true;
     return matchesSearch && matchesDept && matchesStatus;
   });
 
@@ -446,7 +450,7 @@ export default function EmployeesView({
                       <td className="py-4 px-4 text-slate-400 font-mono font-medium">{emp.email}</td>
                       <td className="py-4 px-4">
                         <span className={`px-2.5 py-1 rounded-lg text-[9.5px] font-bold border ${statusColors[emp.status] || "bg-zinc-800 text-slate-400 border-zinc-700"}`}>
-                          {emp.status === "active" ? "Actif" : emp.status === "inactive" ? "Inactif" : "Suspendu"}
+                          {String(emp.status).toLowerCase() === "active" ? "Actif" : String(emp.status).toLowerCase() === "inactive" ? "Inactif" : "Suspendu"}
                         </span>
                       </td>
                       <td className="py-4 px-6 text-right">
@@ -695,6 +699,17 @@ export default function EmployeesView({
                       className="w-full bg-slate-50 p-3 border border-slate-200/60 rounded-xl focus:outline-none focus:border-[#0052CC] focus:bg-white text-slate-705 font-bold text-xs"
                     />
                     {errors.lastName && <span className="text-red-500 font-mono text-[9px] mt-1 block">{errors.lastName.message}</span>}
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 font-mono tracking-widest uppercase mb-1.5 text-[9px]">Matricule AFG *</label>
+                    <input
+                      type="text"
+                      {...register("matricule")}
+                      placeholder="EMP012"
+                      className="w-full bg-slate-50 p-3 border border-slate-200/60 rounded-xl focus:outline-none focus:border-[#0052CC] focus:bg-white text-slate-705 font-bold text-xs"
+                    />
+                    {errors.matricule && <span className="text-red-500 font-mono text-[9px] mt-1 block">{errors.matricule.message}</span>}
                   </div>
 
                   <div>

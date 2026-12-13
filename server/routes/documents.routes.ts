@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import type { Database } from "../store/database.js";
 import { addAuditLog } from "../services/audit.service.js";
-import { checkIsVoirTout, getReqUser } from "../middleware/auth.js";
+import { checkIsVoirTout, getReqUser, requirePermission } from "../middleware/auth.js";
 
 export function registerDocumentsRoutes(app: Express, db: Database): void {
   app.get("/api/documents", (req, res) => {
@@ -18,6 +18,15 @@ export function registerDocumentsRoutes(app: Express, db: Database): void {
 
     if (!isVoirTout) {
       list = list.filter((d) => d.agencyId === currentUser.agencyId);
+    }
+
+    // Lecture restreinte au dossier personnel (OWN_DOCUMENT_READ) sans DOCUMENT_READ global
+    const roleObj = db.roles.find((r) => r.id === currentUser.roleId);
+    const perms = (roleObj?.permissions as string[] | undefined) ?? [];
+    if (!perms.includes("*") && !perms.includes("DOCUMENT_READ")) {
+      list = perms.includes("OWN_DOCUMENT_READ")
+        ? list.filter((d) => d.employeeId === currentUser.id)
+        : [];
     }
 
     if (search) {
@@ -47,7 +56,7 @@ export function registerDocumentsRoutes(app: Express, db: Database): void {
     res.json({ success: true, data: list });
   });
 
-  app.post("/api/documents", (req, res) => {
+  app.post("/api/documents", requirePermission(db, "DOCUMENT_CREATE"), (req, res) => {
     const currentUser = getReqUser(req);
     const { originalFileName, documentTypeId, employeeId, description, fileSize, mimeType } = req.body;
 
@@ -91,7 +100,7 @@ export function registerDocumentsRoutes(app: Express, db: Database): void {
     res.json({ success: true, message: "Document téléversé et indexé avec succès !", data: newDoc });
   });
 
-  app.delete("/api/documents/:id", (req, res) => {
+  app.delete("/api/documents/:id", requirePermission(db, "DOCUMENT_DELETE"), (req, res) => {
     const currentUser = getReqUser(req);
     const doc = db.documents.find((d) => d.id === req.params.id);
 
@@ -109,7 +118,7 @@ export function registerDocumentsRoutes(app: Express, db: Database): void {
     res.json({ success: true, message: "Document déplacé vers la Corbeille." });
   });
 
-  app.post("/api/documents/:id/restore", (req, res) => {
+  app.post("/api/documents/:id/restore", requirePermission(db, "DOCUMENT_RESTORE"), (req, res) => {
     const currentUser = getReqUser(req);
     const doc = db.documents.find((d) => d.id === req.params.id);
 
@@ -127,7 +136,7 @@ export function registerDocumentsRoutes(app: Express, db: Database): void {
     res.json({ success: true, message: "Document restauré avec succès !" });
   });
 
-  app.delete("/api/documents/:id/permanent", (req, res) => {
+  app.delete("/api/documents/:id/permanent", requirePermission(db, "DOCUMENT_DELETE"), (req, res) => {
     const currentUser = getReqUser(req);
     const docIndex = db.documents.findIndex((d) => d.id === req.params.id);
 
@@ -143,17 +152,17 @@ export function registerDocumentsRoutes(app: Express, db: Database): void {
     res.json({ success: true, message: "Document définitivement purgé du disque." });
   });
 
-  app.delete("/api/trash/empty", (req, res) => {
+  app.delete("/api/trash/empty", requirePermission(db, "DOCUMENT_DELETE"), (req, res) => {
     const currentUser = getReqUser(req);
     const deletedCount = db.documents.filter((d) => d.isDeleted).length;
-    db.documents = db.documents.filter((d) => !d.isDeleted);
+    db.documents.splice(0, db.documents.length, ...db.documents.filter((d) => !d.isDeleted));
 
     addAuditLog(db, currentUser.id, "PERM_DELETE", "Corbeille", `${deletedCount} documents purgés`);
     db.scheduleSave();
     res.json({ success: true, message: "La corbeille a été vidée." });
   });
 
-  app.put("/api/documents/:id", (req, res) => {
+  app.put("/api/documents/:id", requirePermission(db, "DOCUMENT_UPDATE"), (req, res) => {
     const currentUser = getReqUser(req);
     const { id } = req.params;
     const { originalFileName, documentTypeId, employeeId, description, fileSize, mimeType, version } =
@@ -257,7 +266,7 @@ export function registerDocumentsRoutes(app: Express, db: Database): void {
     res.status(404).json({ success: false, message: "Type de document non trouvé" });
   });
 
-  app.delete("/api/activity-logs/:id", (req, res) => {
+  app.delete("/api/activity-logs/:id", requirePermission(db, "*"), (req, res) => {
     const { id } = req.params;
     const idx = db.activityLogs.findIndex((l) => l.id === id);
     if (idx !== -1) {
