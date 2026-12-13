@@ -12,7 +12,7 @@ export function useGrhMutations(voirToutActive: boolean) {
 
   return {
     uploadDocument: useMutation({
-      mutationFn: (payload: unknown) => grhApi.uploadDocument(payload, voirToutActive),
+      mutationFn: (payload: FormData) => grhApi.uploadDocument(payload, voirToutActive),
       ...onSuccess,
     }),
     deleteDocument: useMutation({

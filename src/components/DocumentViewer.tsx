@@ -6,6 +6,7 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { X, Download, Printer, ShieldCheck, FileText, Calendar, User, HardDrive, Hash, Eye } from "lucide-react";
 import { toast } from "sonner";
+import { fetchOriginalBlob, hasOriginalFile } from "../services/grh.api";
 
 interface DocumentViewerProps {
   document: any;
@@ -30,6 +31,48 @@ export default function DocumentViewer({
   const docTypeObj = documentTypes.find(t => t.id === doc.documentTypeId);
   const catObj = categories.find(c => c.id === docTypeObj?.categoryId);
   const empObj = employees.find(e => e.id === doc.employeeId);
+
+  /* ── Aperçu du fichier original (PDF, image, texte) ────────────── */
+  const originalAvailable = hasOriginalFile(doc);
+  const mime = String(doc.mimeType ?? "");
+  const isPdf = /pdf/i.test(mime) || /\.pdf$/i.test(String(doc.originalFileName ?? ""));
+  const isImage = /^image\//i.test(mime);
+  const isText = /^text\//i.test(mime) || /(csv|json|xml)/i.test(mime);
+
+  const [objectUrl, setObjectUrl] = useState<string | null>(null);
+  const [textContent, setTextContent] = useState<string | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(originalAvailable);
+  const objectUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!originalAvailable) return;
+    let cancelled = false;
+    setPreviewLoading(true);
+    fetchOriginalBlob(doc)
+      .then(async (blob) => {
+        if (cancelled) return;
+        if (isText) {
+          setTextContent(await blob.text());
+        } else if (isPdf || isImage) {
+          const url = URL.createObjectURL(blob);
+          objectUrlRef.current = url;
+          setObjectUrl(url);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) toast.error("Aperçu du fichier original indisponible.");
+      })
+      .finally(() => {
+        if (!cancelled) setPreviewLoading(false);
+      });
+    return () => {
+      cancelled = true;
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+        objectUrlRef.current = null;
+      }
+    };
+  }, [doc.id]);
 
   /* ── Keyboard: Escape to close ─────────────────────────────────── */
   useEffect(() => {
@@ -74,13 +117,50 @@ export default function DocumentViewer({
         "
       >
         {/* ── Visualizer / Document Body Area (Left) ──────────────────── */}
-        <div className="flex-1 bg-[#0A0B11] p-6 flex flex-col items-center justify-center border-b md:border-b-0 md:border-r border-white/5 relative min-h-[300px]">
+        <div className="flex-1 bg-[#0A0B11] flex flex-col border-b md:border-b-0 md:border-r border-white/5 relative min-h-[300px]">
           {/* SECURE HEADER OVERLAY */}
-          <div className="absolute top-4 left-4 flex items-center gap-1.5 px-3 py-1 bg-[#00C853]/15 text-[#00C853] text-[9px] font-mono font-bold tracking-widest uppercase rounded-full border border-[#00C853]/20">
+          <div className="absolute top-4 left-4 z-10 flex items-center gap-1.5 px-3 py-1 bg-[#00C853]/15 text-[#00C853] text-[9px] font-mono font-bold tracking-widest uppercase rounded-full border border-[#00C853]/20">
             <ShieldCheck className="w-3 h-3 animate-pulse" />
             Accès GED Chiffré SHA-256
           </div>
 
+          {originalAvailable ? (
+            /* ── Aperçu du fichier original au format d'origine ── */
+            <div className="flex-1 w-full flex items-center justify-center p-3 pt-14 min-h-[280px]">
+              {previewLoading ? (
+                <p className="text-[11px] text-white/50 font-mono">Chargement de l'aperçu original…</p>
+              ) : isPdf && objectUrl ? (
+                <iframe
+                  title={doc.originalFileName}
+                  src={objectUrl}
+                  className="h-[280px] w-full rounded-xl bg-white md:h-full"
+                />
+              ) : isImage && objectUrl ? (
+                <img
+                  src={objectUrl}
+                  alt={doc.originalFileName}
+                  className="max-h-[280px] max-w-full rounded-xl object-contain md:max-h-full"
+                />
+              ) : isText && textContent !== null ? (
+                <pre className="h-[280px] w-full overflow-auto rounded-xl bg-white p-4 text-[11px] leading-relaxed text-[#1a1a1a] whitespace-pre-wrap md:h-full">
+                  {textContent}
+                </pre>
+              ) : (
+                <div className="px-6 text-center">
+                  <div className="mx-auto w-16 h-16 bg-[#C9A84C]/10 text-[#C9A84C] rounded-2xl flex items-center justify-center mb-4">
+                    <FileText className="w-8 h-8" />
+                  </div>
+                  <p className="text-white/70 text-[11px] font-semibold">
+                    Aperçu intégré indisponible pour ce format.
+                  </p>
+                  <p className="text-white/40 text-[10px] mt-1 leading-relaxed">
+                    Le fichier original est conservé et téléchargeable dans son format d'origine.
+                  </p>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex-1 p-6 flex flex-col items-center justify-center">
           {/* DOCUMENT VISUAL GRAPHIC */}
           <div className="w-full max-w-sm bg-[#0E1017] border border-white/5 rounded-2xl p-6 flex flex-col items-center shadow-lg relative overflow-hidden">
             <div className="absolute -right-16 -top-16 w-32 h-32 bg-[#C9A84C]/5 rounded-full blur-xl" />
@@ -120,6 +200,8 @@ export default function DocumentViewer({
           <p className="text-[9.5px] text-white/30 text-center mt-6 max-w-xs font-medium leading-relaxed">
             Visualisation en mode haut-de-gamme. Ce récépissé fait foi de conformité réglementaire de versement de pièces d'archives.
           </p>
+            </div>
+          )}
         </div>
 
         {/* ── Metadata Panel (Right) ─────────────────────────────────── */}
@@ -226,7 +308,7 @@ export default function DocumentViewer({
               "
             >
               <Download className="w-3.5 h-3.5" />
-              Télécharger l'Archive Certifiée
+              {originalAvailable ? "Télécharger l'Original" : "Télécharger le Récépissé"}
             </button>
             
             <button

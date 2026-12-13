@@ -1,4 +1,4 @@
-import { api, apiGet, apiMutate, GRH_TOKEN_KEY } from "../services/api.client";
+import { api, apiGet, apiMutate, getAuthHeaders, GRH_TOKEN_KEY } from "../services/api.client";
 import type { Document, Role, SystemParameter, ActivityLog, ProfessionalCard, User, Agency, AccessRequest, Folder } from "../types";
 
 export interface SessionUser {
@@ -55,8 +55,13 @@ export const grhApi = {
   fetchAgencies: (voirTout = false) => apiGet<Agency[]>("/api/agencies", voirTout),
   fetchFolders: (voirTout = false) => apiGet<Folder[]>("/api/folders", voirTout),
 
-  uploadDocument: (payload: unknown, voirTout = false) =>
-    apiMutate<Document>("/api/documents", "POST", payload, voirTout),
+  uploadDocument: async (payload: FormData, voirTout = false) => {
+    const res = await api.post("/api/documents/upload", payload, {
+      headers: { ...getAuthHeaders(voirTout), "Content-Type": "multipart/form-data" },
+    });
+    if (!res.data?.success) throw new Error(res.data?.message || "Import impossible");
+    return res.data as { success: boolean; message?: string; data: Document };
+  },
   deleteDocument: (id: string, voirTout = false) =>
     apiMutate(`/api/documents/${id}`, "DELETE", undefined, voirTout),
   restoreDocument: (id: string, voirTout = false) =>
@@ -91,6 +96,31 @@ export const grhApi = {
   toggleVoirTout: (active: boolean) =>
     apiMutate("/api/audit-voir-tout", "POST", { active }),
 };
+
+/* ── Fichiers originaux : aperçu et téléchargement au format d'origine ── */
+export function hasOriginalFile(doc: any): boolean {
+  return Boolean(doc?.storagePath);
+}
+
+export async function fetchOriginalBlob(doc: any, voirTout = false): Promise<Blob> {
+  const res = await api.get(`/api/documents/${doc.id}/file`, {
+    responseType: "blob",
+    headers: getAuthHeaders(voirTout),
+  });
+  return res.data as Blob;
+}
+
+export async function downloadOriginalFile(doc: any, voirTout = false): Promise<void> {
+  const blob = await fetchOriginalBlob(doc, voirTout);
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = doc.originalFileName || "document";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
 
 export const grhQueryKeys = {
   all: ["grh"] as const,

@@ -2,6 +2,7 @@ import type { Express } from "express";
 import type { Database } from "../store/database.js";
 import { addAuditLog } from "../services/audit.service.js";
 import { checkIsVoirTout, getReqUser } from "../middleware/auth.js";
+import { removeStoredFile } from "./files.routes.js";
 
 export function registerDocumentsRoutes(app: Express, db: Database): void {
   app.get("/api/documents", (req, res) => {
@@ -137,6 +138,7 @@ export function registerDocumentsRoutes(app: Express, db: Database): void {
 
     const doc = db.documents[docIndex];
     db.documents.splice(docIndex, 1);
+    removeStoredFile(doc);
 
     addAuditLog(db, currentUser.id, "PERM_DELETE", "Document", doc.originalFileName as string);
     db.scheduleSave();
@@ -145,7 +147,9 @@ export function registerDocumentsRoutes(app: Express, db: Database): void {
 
   app.delete("/api/trash/empty", (req, res) => {
     const currentUser = getReqUser(req);
-    const deletedCount = db.documents.filter((d) => d.isDeleted).length;
+    const trashed = db.documents.filter((d) => d.isDeleted);
+    const deletedCount = trashed.length;
+    trashed.forEach((d) => removeStoredFile(d));
     db.documents = db.documents.filter((d) => !d.isDeleted);
 
     addAuditLog(db, currentUser.id, "PERM_DELETE", "Corbeille", `${deletedCount} documents purgés`);

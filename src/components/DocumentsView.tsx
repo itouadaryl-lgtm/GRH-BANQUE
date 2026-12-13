@@ -13,6 +13,7 @@ import {
   formatBytes,
   formatDate,
 } from "../utils/certificate";
+import { downloadOriginalFile, hasOriginalFile } from "../services/grh.api";
 
 interface DocumentsViewProps {
   currentUser: any;
@@ -236,7 +237,17 @@ export default function DocumentsView({
     };
   };
 
-  const handleDownload = (doc: any) => {
+  const handleDownload = async (doc: any) => {
+    if (hasOriginalFile(doc)) {
+      const toastId = toast.loading("Préparation du fichier original…");
+      try {
+        await downloadOriginalFile(doc);
+        toast.success("Fichier original téléchargé.", { id: toastId });
+      } catch (error: any) {
+        toast.error(error?.message ?? "Téléchargement impossible", { id: toastId });
+      }
+      return;
+    }
     const toastId = toast.loading("Scellement de l'archive en cours…");
     try {
       downloadDocumentCertificate(doc, context(doc));
@@ -644,8 +655,8 @@ export default function DocumentsView({
           onClose={() => setPreviewDoc(null)}
           onDownload={handleDownload}
           onPrint={(doc: any) => {
-            handleDownload(doc);
-            toast.info("Impression : le certificat PDF a été généré.");
+            downloadDocumentCertificate(doc, context(doc));
+            toast.info("Impression : le récépissé PDF a été généré.");
           }}
         />
       )}
@@ -1105,14 +1116,15 @@ function ImportModal({
     try {
       const sealed: any[] = [];
       for (const file of files) {
-        const result: any = await onUpload({
-          originalFileName: file.name,
-          documentTypeId,
-          employeeId,
-          description: description || `Versement du ${new Date().toLocaleDateString("fr-FR")}`,
-          fileSize: file.size,
-          mimeType: file.type || "application/octet-stream",
-        });
+        const form = new FormData();
+        form.append("file", file);
+        form.append("documentTypeId", documentTypeId);
+        if (employeeId) form.append("employeeId", employeeId);
+        form.append(
+          "description",
+          description || `Versement du ${new Date().toLocaleDateString("fr-FR")}`
+        );
+        const result: any = await onUpload(form);
         sealed.push(
           result?.data ?? {
             id: `local-${file.name}-${file.lastModified}`,

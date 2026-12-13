@@ -94,8 +94,8 @@ export default function App() {
     }
   };
 
-  const handleUploadDocument = async (payload: unknown) => {
-    await mutations.uploadDocument.mutateAsync(payload);
+  const handleUploadDocument = async (payload: FormData) => {
+    return mutations.uploadDocument.mutateAsync(payload);
   };
 
   const handleDeleteDocument = async (id: string) => {

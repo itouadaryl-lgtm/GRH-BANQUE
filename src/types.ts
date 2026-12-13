@@ -140,6 +140,8 @@ export interface Document {
   id: string;
   originalFileName: string;
   storedFileName: string;
+  storagePath?: string | null;
+  checksum?: string;
   mimeType: string;
   fileSize: number;
   documentTypeId: string;

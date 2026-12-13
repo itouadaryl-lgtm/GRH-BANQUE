@@ -4,6 +4,7 @@ import { registerSwaggerRoutes } from "./swagger.routes.js";
 import { registerAuthRoutes } from "./auth.routes.js";
 import { registerAdminRoutes } from "./admin.routes.js";
 import { registerDocumentsRoutes } from "./documents.routes.js";
+import { registerFilesRoutes } from "./files.routes.js";
 import { registerEmployeesRoutes } from "./employees.routes.js";
 import { registerAgenciesRoutes } from "./agencies.routes.js";
 import { registerFoldersRoutes } from "./folders.routes.js";
@@ -63,6 +64,7 @@ export function registerAllRoutes(app: Express, db: Database): void {
   registerAuthRoutes(app, db);
   registerAdminRoutes(app, db);
   registerDocumentsRoutes(app, db);
+  registerFilesRoutes(app, db);
   registerEmployeesRoutes(app, db);
   registerAgenciesRoutes(app, db);
   registerFoldersRoutes(app, db);
