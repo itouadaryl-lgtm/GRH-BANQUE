@@ -3,9 +3,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from "react";
+import React, { useState } from "react";
 import * as Icons from "lucide-react";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import CobacReportModal from "./compliance/CobacReportModal";
+import ColdArchiveModal from "./compliance/ColdArchiveModal";
+import IdentityAuditModal from "./compliance/IdentityAuditModal";
+import SecurityAdviceCard from "./compliance/SecurityAdviceCard";
 
 interface DashboardProps {
   currentUser: any;
@@ -15,6 +19,8 @@ interface DashboardProps {
 }
 
 export default function SuperAdminDashboard({ currentUser, employees, documents, agencies }: DashboardProps) {
+  const [activeAction, setActiveAction] = useState<"cobac" | "cold" | "identity" | null>(null);
+
   // Volumes d'indexation réels sur les 5 derniers mois (documents versés).
   const uploadStats = (() => {
     const now = new Date();
@@ -155,7 +161,7 @@ export default function SuperAdminDashboard({ currentUser, employees, documents,
             <p className="text-slate-400 text-[10px]">Actions prioritaires directes réservées au Cabinet DG.</p>
 
             <div className="space-y-2.5">
-              <button onClick={() => alert("Impression du rapport consolidé de conformité COBAC émise.")} className="w-full flex items-center justify-between p-3 bg-slate-50 hover:bg-[#0052CC]/5 text-slate-700 hover:text-[#0052CC] rounded-2xl text-[11px] font-bold transition-all border border-transparent hover:border-[#0052CC]/15 cursor-pointer text-left">
+              <button onClick={() => setActiveAction("cobac")} className="w-full flex items-center justify-between p-3 bg-slate-50 hover:bg-[#0052CC]/5 text-slate-700 hover:text-[#0052CC] rounded-2xl text-[11px] font-bold transition-all border border-transparent hover:border-[#0052CC]/15 cursor-pointer text-left">
                 <div className="flex items-center gap-2.5">
                   <Icons.FileSpreadsheet className="w-4 h-4 text-[#0052CC]" />
                   <span>Rapport Conformité COBAC</span>
@@ -163,7 +169,7 @@ export default function SuperAdminDashboard({ currentUser, employees, documents,
                 <Icons.Sparkles className="w-4 h-4" />
               </button>
               
-              <button onClick={() => alert("Simulation d'un archivage à froid d'archives de l'exercice 2020 lancer.")} className="w-full flex items-center justify-between p-3 bg-slate-50 hover:bg-[#0052CC]/5 text-slate-700 hover:text-[#0052CC] rounded-2xl text-[11px] font-bold transition-all border border-transparent hover:border-[#0052CC]/15 cursor-pointer text-left">
+              <button onClick={() => setActiveAction("cold")} className="w-full flex items-center justify-between p-3 bg-slate-50 hover:bg-[#0052CC]/5 text-slate-700 hover:text-[#0052CC] rounded-2xl text-[11px] font-bold transition-all border border-transparent hover:border-[#0052CC]/15 cursor-pointer text-left">
                 <div className="flex items-center gap-2.5">
                   <Icons.PackageOpen className="w-4 h-4 text-violet-500" />
                   <span>Archivage à froid global</span>
@@ -171,7 +177,7 @@ export default function SuperAdminDashboard({ currentUser, employees, documents,
                 <Icons.ChevronRight className="w-4 h-4 text-slate-400" />
               </button>
 
-              <button onClick={() => alert("Audit d'identité des 3 agents directeurs agences en cours d'authentification...")} className="w-full flex items-center justify-between p-3 bg-slate-50 hover:bg-[#0052CC]/5 text-slate-700 hover:text-[#0052CC] rounded-2xl text-[11px] font-bold transition-all border border-transparent hover:border-[#0052CC]/15 cursor-pointer text-left">
+              <button onClick={() => setActiveAction("identity")} className="w-full flex items-center justify-between p-3 bg-slate-50 hover:bg-[#0052CC]/5 text-slate-700 hover:text-[#0052CC] rounded-2xl text-[11px] font-bold transition-all border border-transparent hover:border-[#0052CC]/15 cursor-pointer text-left">
                 <div className="flex items-center gap-2.5">
                   <Icons.ShieldAlert className="w-4 h-4 text-red-500" />
                   <span>Vérification d'Identités de l'Agence</span>
@@ -181,14 +187,13 @@ export default function SuperAdminDashboard({ currentUser, employees, documents,
             </div>
           </div>
 
-          <div className="bg-[#0052CC]/5 p-3 rounded-2xl border border-[#0052CC]/10 mt-4">
-            <span className="text-[8.5px] font-mono font-bold text-[#0052CC] uppercase tracking-wider block">CONSEIL SÉCURITÉ</span>
-            <p className="text-[10px] text-slate-550 leading-relaxed mt-0.5 font-semibold">
-              Veuillez purger le cache de connexions LDAP à l'agence des mines chaque fin de semaine.
-            </p>
-          </div>
+          <SecurityAdviceCard />
         </div>
       </div>
+
+      <CobacReportModal open={activeAction === "cobac"} onClose={() => setActiveAction(null)} />
+      <ColdArchiveModal open={activeAction === "cold"} onClose={() => setActiveAction(null)} />
+      <IdentityAuditModal open={activeAction === "identity"} onClose={() => setActiveAction(null)} />
     </div>
   );
 }

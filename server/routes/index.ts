@@ -17,6 +17,7 @@ import { registerFinanceRoutes } from "./finance.routes.js";
 import { registerNotificationsRoutes } from "./notifications.routes.js";
 import { registerExportRoutes } from "./export.routes.js";
 import { registerImportRoutes } from "./import.routes.js";
+import { registerComplianceRoutes } from "./compliance.routes.js";
 import type { Request, Response } from "express";
 
 function serializeRoute(layer: any): any {
@@ -76,6 +77,7 @@ export function registerAllRoutes(app: Express, db: Database): void {
   registerNotificationsRoutes(app, db);
   registerExportRoutes(app, db);
   registerImportRoutes(app, db);
+  registerComplianceRoutes(app, db);
 
   app.get("/api/debug/routes", (_req: Request, res: Response) => {
     const routes = listRoutes(app);

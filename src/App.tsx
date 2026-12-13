@@ -590,8 +590,8 @@ export default function App() {
         </main>
       </div>
 
-      {/* Floating chatbot assistant connected directly to the express backend endpoint */}
-      <ChatbotPanel />
+      {/* Floating chatbot assistant — masqué sur la page dédiée pour éviter le doublon */}
+      {currentTab !== "chatbot" && <ChatbotPanel />}
 
       {inspectingCard && (
         <div className="fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center z-50 p-4">
