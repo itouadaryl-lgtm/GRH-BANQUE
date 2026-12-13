@@ -1,878 +1,1365 @@
 /**
- * @license
- * SPDX-License-Identifier: Apache-2.5
+ * DocumentsView.tsx — Cœur de l'application ARHI : le coffre-fort documentaire.
+ * Liste (table / grille), recherche, filtres avancés, import multi-fichiers,
+ * prévisualisation, téléchargement certifié, suppression douce et actions groupées.
  */
-
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as Icons from "lucide-react";
-import { jsPDF } from "jspdf";
 import { toast } from "sonner";
-import ExportButton from "./ExportButton";
-import PrintButton from "./PrintButton";
 import DocumentViewer from "./DocumentViewer";
+import {
+  downloadDocumentCertificate,
+  downloadManifest,
+  formatBytes,
+  formatDate,
+} from "../utils/certificate";
+import { downloadOriginalFile, hasOriginalFile } from "../services/grh.api";
 
 interface DocumentsViewProps {
   currentUser: any;
   documents: any[];
+  trashedDocuments?: any[];
   categories: any[];
   documentTypes: any[];
   employees: any[];
-  onUpload: (payload: any) => void;
-  onDelete: (id: string) => void;
+  agencies?: any[];
+  onUpload: (payload: any) => Promise<any> | void;
+  onDelete: (id: string) => Promise<any> | void;
+  onRestore?: (id: string) => Promise<any> | void;
   selectedEmployeeIdForFilter?: string;
   onSelectEmployeeIdForFilter?: (id: string) => void;
+}
+
+type ViewMode = "table" | "grid";
+
+const PAGE_SIZE = 12;
+
+const MIME_ICONS: Array<{ match: RegExp; icon: any; tone: string }> = [
+  { match: /pdf/, icon: Icons.FileText, tone: "text-[#e2574c]" },
+  { match: /(word|document|msword)/, icon: Icons.FileType2, tone: "text-[#3b7bff]" },
+  { match: /(sheet|excel|csv)/, icon: Icons.FileSpreadsheet, tone: "text-[#35c77a]" },
+  { match: /(image|png|jpe?g)/, icon: Icons.FileImage, tone: "text-[#c9a84c]" },
+  { match: /(zip|rar|archive)/, icon: Icons.FileArchive, tone: "text-[#969eb2]" },
+  { match: /text/, icon: Icons.FileCode2, tone: "text-[#8b7bff]" },
+];
+
+function fileVisual(mimeType?: string) {
+  const found = MIME_ICONS.find((m) => m.match.test(String(mimeType ?? "").toLowerCase()));
+  return found ?? { icon: Icons.FileText, tone: "text-[#969eb2]" };
+}
+
+function initials(name?: string) {
+  if (!name) return "··";
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase())
+    .join("");
+}
+
+function daysUntil(date?: string): number | null {
+  if (!date) return null;
+  const diff = new Date(date).getTime() - Date.now();
+  if (Number.isNaN(diff)) return null;
+  return Math.ceil(diff / 86_400_000);
 }
 
 export default function DocumentsView({
   currentUser,
   documents,
+  trashedDocuments = [],
   categories,
   documentTypes,
   employees,
+  agencies = [],
   onUpload,
   onDelete,
+  onRestore,
   selectedEmployeeIdForFilter = "",
-  onSelectEmployeeIdForFilter
+  onSelectEmployeeIdForFilter,
 }: DocumentsViewProps) {
-  const [searchTerm, setSearchTerm] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("");
-  const [selectedType, setSelectedType] = useState("");
-  const [selectedEmployee, setSelectedEmployee] = useState(selectedEmployeeIdForFilter);
-  const [showUploadModal, setShowUploadModal] = useState(false);
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"active" | "trash" | "all">("active");
+  const [typeFilter, setTypeFilter] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [employeeFilter, setEmployeeFilter] = useState(selectedEmployeeIdForFilter);
+  const [agencyFilter, setAgencyFilter] = useState("");
+  const [periodFilter, setPeriodFilter] = useState("all");
+  const [sort, setSort] = useState("recent");
+  const [view, setView] = useState<ViewMode>("table");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [page, setPage] = useState(1);
+  const [previewDoc, setPreviewDoc] = useState<any | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
 
-  // Synchronize from parent
   useEffect(() => {
-    setSelectedEmployee(selectedEmployeeIdForFilter);
+    setEmployeeFilter(selectedEmployeeIdForFilter);
   }, [selectedEmployeeIdForFilter]);
 
-  // Propagate to parent
   useEffect(() => {
-    if (onSelectEmployeeIdForFilter) {
-      onSelectEmployeeIdForFilter(selectedEmployee);
-    }
-  }, [selectedEmployee, onSelectEmployeeIdForFilter]);
+    onSelectEmployeeIdForFilter?.(employeeFilter);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [employeeFilter]);
 
-  // Custom states for premium downloads & deletion confirmations
-  const [isDownloadingId, setIsDownloadingId] = useState<string | null>(null);
-  const [deletingDoc, setDeletingDoc] = useState<any | null>(null);
-  const [viewingDoc, setViewingDoc] = useState<any | null>(null);
-
-  // Dynamically generate a high resolution certified GED document as PDF
-  const handleDownloadDocPDF = async (docObj: any) => {
-    setIsDownloadingId(docObj.id);
-    const toastId = toast.loading(`Cryptage et préparation de l'archive "${docObj.originalFileName}"...`);
-    try {
-      const docTypeObj = documentTypes.find(t => t.id === docObj.documentTypeId);
-      const catObj = categories.find(c => c.id === docTypeObj?.categoryId);
-      const empObj = employees.find(e => e.id === docObj.employeeId);
-      
-      const pdf = new jsPDF({
-        orientation: "portrait",
-        unit: "mm",
-        format: "a4"
-      });
-
-      // Branding Header
-      pdf.setFillColor(15, 23, 42);
-      pdf.rect(0, 0, 210, 38, "F");
-
-      pdf.setTextColor(255, 255, 255);
-      pdf.setFont("Helvetica", "bold");
-      pdf.setFontSize(16);
-      pdf.text("AFG BANK GABON - SYSTEME ARHI", 15, 15);
-      
-      pdf.setFont("Helvetica", "normal");
-      pdf.setFontSize(9);
-      pdf.text("GESTION ELECTRONIQUE DES DOCUMENTS ET ARCHIVES RH CENTRALISEE", 15, 22);
-      pdf.text("COFFRE-FORT NUMERIQUE SECURISE - LIBREVILLE", 15, 27);
-
-      // Certificate Title
-      pdf.setTextColor(15, 23, 42);
-      pdf.setFont("Helvetica", "bold");
-      pdf.setFontSize(15);
-      pdf.text("CERTIFICAT D'ACCÈS ARCHIVAIRE GED", 15, 55);
-
-      pdf.setDrawColor(226, 232, 240);
-      pdf.line(15, 62, 195, 62);
-
-      // Metadata properties
-      pdf.setFontSize(10);
-      pdf.setFont("Helvetica", "bold");
-      pdf.text("Fiche ID de l'Archive : ", 15, 72);
-      pdf.setFont("Helvetica", "normal");
-      pdf.text(docObj.id, 65, 72);
-
-      pdf.setFont("Helvetica", "bold");
-      pdf.text("Nom Officiel du Fichier : ", 15, 80);
-      pdf.setFont("Helvetica", "normal");
-      pdf.text(docObj.originalFileName, 65, 80);
-
-      pdf.setFont("Helvetica", "bold");
-      pdf.text("Description administrative : ", 15, 88);
-      pdf.setFont("Helvetica", "normal");
-      pdf.text(docObj.description || "Aucune note d'archivage", 65, 88);
-
-      pdf.setFont("Helvetica", "bold");
-      pdf.text("Catégorie / Segment Mère : ", 15, 96);
-      pdf.setFont("Helvetica", "normal");
-      pdf.text(catObj?.name || "Général", 65, 96);
-
-      pdf.setFont("Helvetica", "bold");
-      pdf.text("Type de Pièce Habilité : ", 15, 104);
-      pdf.setFont("Helvetica", "normal");
-      pdf.text(docTypeObj?.name || "Standard GED", 65, 104);
-
-      pdf.setFont("Helvetica", "bold");
-      pdf.text("Taille du classeur d'images : ", 15, 112);
-      pdf.setFont("Helvetica", "normal");
-      pdf.text(`${(docObj.fileSize / (1024 * 1024)).toFixed(2)} MB`, 65, 112);
-
-      pdf.setFont("Helvetica", "bold");
-      pdf.text("Hachage de contrôle SHA-256 : ", 15, 120);
-      pdf.setFont("Courier", "bold");
-      pdf.text(docObj.checksum || "4a8e27c193fde0d7bfa5d91cce2c3216834d8e92f", 65, 120);
-
-      pdf.line(15, 128, 195, 128);
-
-      // Employee section details
-      pdf.setFont("Helvetica", "bold");
-      pdf.setFontSize(12);
-      pdf.text("COLLECTE ASSOCIÉE AU SALARIÉ", 15, 138);
-
-      pdf.setFontSize(10);
-      pdf.text("Collaborateur Concerné : ", 15, 148);
-      pdf.setFont("Helvetica", "normal");
-      pdf.text(empObj?.fullName || "Agent Inconnu/Structurel", 65, 148);
-
-      pdf.setFont("Helvetica", "bold");
-      pdf.text("Matricule central bancaire : ", 15, 156);
-      pdf.setFont("Helvetica", "normal");
-      pdf.text(empObj?.matricule || "AFG-STATIC", 65, 156);
-
-      pdf.setFont("Helvetica", "bold");
-      pdf.text("Pôle d'affectation : ", 15, 164);
-      pdf.setFont("Helvetica", "normal");
-      pdf.text(empObj?.department || "N/A", 65, 164);
-
-      pdf.setFont("Helvetica", "bold");
-      pdf.text("Fiche de poste : ", 15, 172);
-      pdf.setFont("Helvetica", "normal");
-      pdf.text(empObj?.position || "N/A", 65, 172);
-
-      pdf.line(15, 180, 195, 180);
-
-      // Secure notice stamp
-      pdf.setFillColor(248, 250, 252);
-      pdf.rect(15, 190, 180, 45, "F");
-
-      pdf.setTextColor(100, 116, 139);
-      pdf.setFontSize(8.5);
-      pdf.setFont("Helvetica", "bold");
-      pdf.text("CADRE DE CONFIDENTIALITE CONTRACTUELLE ET SECURITE GED :", 20, 198);
-      pdf.setFont("Helvetica", "italic");
-      pdf.text("Ce document d'indexation certifié est émis sous l'autorité cryptographique d'AFG Bank Gabon.", 20, 204);
-      pdf.text("Toute reproduction d'habilitation administrative ou falsification de pièces constitutives est passible", 20, 209);
-      pdf.text("des poursuites de conformité réglementaire de la banque centrale d'Afrique Centrale (COBAC).", 20, 214);
-
-      pdf.setFont("Helvetica", "bold");
-      pdf.text(`Fait à Libreville, le ${new Date().toLocaleDateString("fr-FR")} à ${new Date().toTimeString().substr(0, 5)} (Heure locale)`, 20, 222);
-
-      // Download
-      pdf.save(`AFGBANK_GED_${docObj.originalFileName.replace(/\s+/g, "_")}.pdf`);
-      toast.success(`Le PDF HD certifié pour "${docObj.originalFileName}" est maintenant sauvegardé !`, { id: toastId });
-    } catch (err: any) {
-      toast.error(`Echec d'exportation PDF : ${err.message}`, { id: toastId });
-    } finally {
-      setIsDownloadingId(null);
-    }
-  };
-
-  const handlePrintDocPDF = (docObj: any) => {
-    const isSandboxed = window.self !== window.top;
-    if (isSandboxed) {
-      toast.info("Protocole Sandboxed : impression redirigée en téléchargement PDF sécurisé.", {
-        description: "En iframe, l'impression directe est bloquée par le navigateur."
-      });
-      handleDownloadDocPDF(docObj);
-      return;
-    }
-    const printWindow = window.open("", "_blank");
-    if (!printWindow) return;
-    printWindow.document.write(`
-      <html>
-        <head>
-          <title>${docObj.originalFileName} - AFG Bank GED</title>
-          <style>
-            body { font-family: sans-serif; padding: 40px; color: #1e293b; line-height: 1.6; }
-            h1 { color: #0052CC; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; }
-            .meta-box { background: #f8fafc; padding: 20px; border-radius: 12px; margin-top: 20px; border: 1px solid #e2e8f0; }
-            .meta-row { display: flex; justify-content: space-between; margin-bottom: 12px; font-size: 14px; }
-            .label { font-weight: bold; width: 250px; }
-            .footer { font-size: 10px; color: #94a3b8; text-align: center; margin-top: 60px; }
-          </style>
-        </head>
-        <body>
-          <h1>AFG BANK GABON - RECEPISSE DE CONTROLE GED</h1>
-          <p>Identifiant de contrôle centralisé du registre d'accréditations de Libreville.</p>
-          <div class="meta-box">
-            <div class="meta-row"><span class="label">ID de l'archive :</span><span>\${docObj.id}</span></div>
-            <div class="meta-row"><span class="label">Nom de l'archive :</span><span>\${docObj.originalFileName}</span></div>
-            <div class="meta-row"><span class="label">Description :</span><span>\${docObj.description || "Pas de description"}</span></div>
-            <div class="meta-row"><span class="label">Date d'archivage :</span><span>\${new Date(docObj.uploadDate).toLocaleString("fr-FR")}</span></div>
-            <div class="meta-row"><span class="label">Contrôle d'intégrité SHA-256 :</span><code>\${docObj.checksum || "4a8e27c193fde0d7bfa5d91cce2c32"}</code></div>
-          </div>
-          <div class="footer">
-            AFG BANK GABON Archives RH - Certifié conforme.
-          </div>
-          <script>window.print();</script>
-        </body>
-      </html>
-    `);
-    printWindow.document.close();
-  };
-
-  // Upload Form states
-  const [fileName, setFileName] = useState("");
-  const [docType, setDocType] = useState("");
-  const [employeeId, setEmployeeId] = useState("");
-  const [description, setDescription] = useState("");
-  const [fileSize, setFileSize] = useState(1320000); // Mock filesize default
-  const [fileMime, setFileMime] = useState("application/pdf");
-
-  // Custom states for searchable autocompletes
-  const [filterEmpSearch, setFilterEmpSearch] = useState("");
-  const [showFilterEmpSuggestions, setShowFilterEmpSuggestions] = useState(false);
-
-  const [uploadEmpSearch, setUploadEmpSearch] = useState("");
-  const [showUploadEmpSuggestions, setShowUploadEmpSuggestions] = useState(false);
-
-  // Synchronize filter search input with selectedEmployee change
-  useEffect(() => {
-    if (!selectedEmployee) {
-      setFilterEmpSearch("");
-    } else {
-      const emp = employees.find(e => e.id === selectedEmployee);
-      if (emp) {
-        setFilterEmpSearch(emp.fullName);
-      }
-    }
-  }, [selectedEmployee, employees]);
-
-  // Synchronize upload form search input with employeeId change
-  useEffect(() => {
-    if (!employeeId) {
-      setUploadEmpSearch("");
-    } else {
-      const emp = employees.find(e => e.id === employeeId);
-      if (emp) {
-        setUploadEmpSearch(emp.fullName);
-      }
-    }
-  }, [employeeId, employees]);
-
-  const sortedEmployees = [...employees].sort((a, b) => a.fullName.localeCompare(b.fullName));
-
-  const matchingFilterEmployees = sortedEmployees.filter(emp => 
-    emp.fullName.toLowerCase().includes(filterEmpSearch.toLowerCase()) || 
-    emp.matricule.toLowerCase().includes(filterEmpSearch.toLowerCase())
+  const typeById = useMemo(
+    () => new Map(documentTypes.map((t: any) => [t.id, t])),
+    [documentTypes]
   );
+  const categoryById = useMemo(() => new Map(categories.map((c: any) => [c.id, c])), [categories]);
+  const employeeById = useMemo(() => new Map(employees.map((e: any) => [e.id, e])), [employees]);
+  const agencyById = useMemo(() => new Map(agencies.map((a: any) => [a.id, a])), [agencies]);
 
-  const matchingUploadEmployees = sortedEmployees.filter(emp => 
-    emp.fullName.toLowerCase().includes(uploadEmpSearch.toLowerCase()) || 
-    emp.matricule.toLowerCase().includes(uploadEmpSearch.toLowerCase())
-  );
+  const scope = statusFilter === "trash" ? trashedDocuments : documents;
 
-  // Filtered documents list
-  const filteredDocs = documents.filter(d => {
-    // Only view if not deleted
-    if (d.isDeleted) return false;
+  const filtered = useMemo(() => {
+    const now = Date.now();
+    const periodStart =
+      periodFilter === "7"
+        ? now - 7 * 86_400_000
+        : periodFilter === "30"
+        ? now - 30 * 86_400_000
+        : periodFilter === "90"
+        ? now - 90 * 86_400_000
+        : periodFilter === "365"
+        ? now - 365 * 86_400_000
+        : 0;
 
-    const matchesSearch = d.originalFileName.toLowerCase().includes(searchTerm.toLowerCase()) || 
-                          (d.description || "").toLowerCase().includes(searchTerm.toLowerCase());
-    
-    // category filter
-    let matchesCategory = true;
-    if (selectedCategory) {
-      const validTypes = documentTypes.filter(t => t.categoryId === selectedCategory).map(t => t.id);
-      matchesCategory = validTypes.includes(d.documentTypeId);
-    }
+    const q = query.trim().toLowerCase();
 
-    const matchesType = selectedType ? d.documentTypeId === selectedType : true;
-    const matchesEmployee = selectedEmployee ? d.employeeId === selectedEmployee : true;
-
-    return matchesSearch && matchesCategory && matchesType && matchesEmployee;
-  });
-
-  const handleFileDropMock = (e: React.DragEvent) => {
-    e.preventDefault();
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      const file = e.dataTransfer.files[0];
-      setFileName(file.name);
-      setFileSize(file.size);
-      setFileMime(file.type || "application/pdf");
-    }
-  };
-
-  const handleFileSelectMock = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      setFileName(file.name);
-      setFileSize(file.size);
-      setFileMime(file.type || "application/pdf");
-    }
-  };
-
-  const handleSubmitUpload = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!fileName || !docType) return;
-
-    onUpload({
-      originalFileName: fileName,
-      documentTypeId: docType,
-      employeeId: employeeId || currentUser?.id,
-      description,
-      fileSize,
-      mimeType: fileMime
+    const list = scope.filter((doc: any) => {
+      if (q) {
+        const emp = employeeById.get(doc.employeeId);
+        const haystack = [
+          doc.originalFileName,
+          doc.description,
+          doc.checksum,
+          doc.id,
+          emp?.fullName,
+          emp?.matricule,
+          typeById.get(doc.documentTypeId)?.name,
+          agencyById.get(doc.agencyId)?.name,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      if (typeFilter && doc.documentTypeId !== typeFilter) return false;
+      if (categoryFilter && typeById.get(doc.documentTypeId)?.categoryId !== categoryFilter) return false;
+      if (employeeFilter && doc.employeeId !== employeeFilter) return false;
+      if (agencyFilter && doc.agencyId !== agencyFilter) return false;
+      if (periodStart && new Date(doc.uploadDate ?? 0).getTime() < periodStart) return false;
+      return true;
     });
 
-    // Reset settings
-    setFileName("");
-    setDocType("");
-    setEmployeeId("");
-    setDescription("");
-    setShowUploadModal(false);
+    return list.sort((a: any, b: any) => {
+      if (sort === "name") return String(a.originalFileName).localeCompare(String(b.originalFileName));
+      if (sort === "size") return (Number(b.fileSize) || 0) - (Number(a.fileSize) || 0);
+      if (sort === "oldest")
+        return new Date(a.uploadDate ?? 0).getTime() - new Date(b.uploadDate ?? 0).getTime();
+      return new Date(b.uploadDate ?? 0).getTime() - new Date(a.uploadDate ?? 0).getTime();
+    });
+  }, [
+    scope,
+    query,
+    typeFilter,
+    categoryFilter,
+    employeeFilter,
+    agencyFilter,
+    periodFilter,
+    sort,
+    typeById,
+    employeeById,
+    agencyById,
+  ]);
+
+  useEffect(() => setPage(1), [query, typeFilter, categoryFilter, employeeFilter, agencyFilter, periodFilter, statusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const pageItems = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  const kpis = useMemo(() => {
+    const volume = documents.reduce((sum: number, d: any) => sum + (Number(d.fileSize) || 0), 0);
+    const expiring = documents.filter((d: any) => {
+      const days = daysUntil(d.expiresAt);
+      return days !== null && days >= 0 && days <= 30;
+    }).length;
+    const covered = new Set(documents.map((d: any) => d.employeeId).filter(Boolean)).size;
+    return { volume, expiring, covered };
+  }, [documents]);
+
+  const activeFilterCount =
+    [typeFilter, categoryFilter, employeeFilter, agencyFilter].filter(Boolean).length +
+    (periodFilter !== "all" ? 1 : 0);
+
+  const resetFilters = () => {
+    setTypeFilter("");
+    setCategoryFilter("");
+    setEmployeeFilter("");
+    setAgencyFilter("");
+    setPeriodFilter("all");
+    setStatusFilter("active");
+    setQuery("");
+  };
+
+  const toggleSelect = (id: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  };
+
+  const selectAllOnPage = () => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      const allSelected = pageItems.every((d: any) => next.has(d.id));
+      pageItems.forEach((d: any) => (allSelected ? next.delete(d.id) : next.add(d.id)));
+      return next;
+    });
+  };
+
+  const context = (doc: any) => {
+    const type = typeById.get(doc.documentTypeId);
+    const emp = employeeById.get(doc.employeeId);
+    return {
+      typeName: type?.name,
+      categoryName: categoryById.get(type?.categoryId)?.name,
+      employeeName: emp?.fullName,
+      matricule: emp?.matricule,
+      agencyName: agencyById.get(doc.agencyId)?.name,
+      userName: currentUser?.fullName,
+      userRole: currentUser?.roleName,
+    };
+  };
+
+  const handleDownload = async (doc: any) => {
+    if (hasOriginalFile(doc)) {
+      const toastId = toast.loading("Préparation du fichier original…");
+      try {
+        await downloadOriginalFile(doc);
+        toast.success("Fichier original téléchargé.", { id: toastId });
+      } catch (error: any) {
+        toast.error(error?.message ?? "Téléchargement impossible", { id: toastId });
+      }
+      return;
+    }
+    const toastId = toast.loading("Scellement de l'archive en cours…");
+    try {
+      downloadDocumentCertificate(doc, context(doc));
+      toast.success("Certificat d'accès téléchargé.", { id: toastId });
+    } catch (error: any) {
+      toast.error(error?.message ?? "Téléchargement impossible", { id: toastId });
+    }
+  };
+
+  const handleBulkDownload = () => {
+    const items = documents.filter((d: any) => selected.has(d.id));
+    if (!items.length) return;
+    downloadManifest(
+      items.map((d: any) => ({
+        ...d,
+        typeName: typeById.get(d.documentTypeId)?.name,
+        employeeName: employeeById.get(d.employeeId)?.fullName,
+        agencyName: agencyById.get(d.agencyId)?.name,
+      })),
+      { userName: currentUser?.fullName, userRole: currentUser?.roleName }
+    );
+    toast.success(`Bordereau de ${items.length} pièce(s) téléchargé.`);
+  };
+
+  const handleBulkDelete = async () => {
+    const ids = [...selected].filter((id) => documents.some((d: any) => d.id === id));
+    if (!ids.length) return;
+    for (const id of ids) await onDelete(id);
+    setSelected(new Set());
+    toast.success(`${ids.length} document(s) envoyé(s) en corbeille.`);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    await onDelete(deleteTarget.id);
+    toast.success(`« ${deleteTarget.originalFileName} » déplacé en corbeille.`);
+    setDeleteTarget(null);
+  };
+
+  const handleRestore = async (doc: any) => {
+    if (!onRestore) return;
+    await onRestore(doc.id);
+    toast.success(`« ${doc.originalFileName} » restauré.`);
+  };
+
+  const copyHash = async (hash: string) => {
+    try {
+      await navigator.clipboard.writeText(hash);
+      toast.success("Empreinte SHA-256 copiée.");
+    } catch {
+      toast.error("Copie impossible dans cet environnement.");
+    }
   };
 
   return (
-    <div className="space-y-6 animate-slide-up pb-12">
-      {/* Title block */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-4 border-b border-slate-150">
+    <div className="pb-24">
+      {/* ── En-tête ─────────────────────────────────────────────── */}
+      <header className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="text-[#0052CC] text-xs font-mono uppercase tracking-widest mb-1 font-bold">Conservation Coffre-Fort</p>
-          <h1 className="text-3xl font-light tracking-tight text-slate-900">Archives de la Banque <span className="text-slate-300">/</span> <span className="italic font-serif text-[#0052CC] font-bold">Cabinet GED</span></h1>
-          <p className="text-xs text-slate-500 mt-1 max-w-xl">
-            Gestion électronique d'accréditations, bulletins et fiches certifiés. Chaque fichier est scanné pour les audits de conformité d'AFG Bank Gabon.
+          <p className="eyebrow flex items-center gap-2">
+            <span className="h-1 w-1 rounded-full bg-[var(--gold)]" />
+            Coffre-fort documentaire · AFG Bank Gabon
+          </p>
+          <h1 className="font-display mt-2 text-[34px] leading-none tracking-tight ink">
+            Documents
+          </h1>
+          <p className="muted mt-2 max-w-xl text-[12.5px] leading-relaxed">
+            Toutes les pièces RH indexées, scellées et traçables. Recherchez, prévisualisez,
+            téléchargez ou versez de nouvelles archives en quelques secondes.
           </p>
         </div>
-        
-        <div className="flex items-center gap-2 shrink-0 flex-wrap">
-          <ExportButton entity="documents" label="Exporter" />
-          <PrintButton
-            data={filteredDocs.map(d => {
-              const dt = documentTypes.find(t => t.id === d.documentTypeId);
-              const emp = employees.find(e => e.id === d.employeeId);
-              return {
-                fileName: d.originalFileName,
-                type: dt?.name || "Standard",
-                employee: emp?.fullName || "—",
-                date: new Date(d.uploadDate).toLocaleDateString("fr-FR"),
-                size: `${(d.fileSize / (1024 * 1024)).toFixed(2)} MB`,
-              };
-            })}
-            columns={[
-              { header: "Nom du fichier", dataKey: "fileName" },
-              { header: "Type", dataKey: "type" },
-              { header: "Titulaire", dataKey: "employee" },
-              { header: "Date de dépôt", dataKey: "date" },
-              { header: "Taille", dataKey: "size" },
-            ]}
-            title="Index des Archives GED"
-            subtitle={`${filteredDocs.length} document(s) — AFG Bank Gabon`}
-            label="PDF"
-          />
+        <div className="flex items-center gap-2">
           <button
-            onClick={() => setShowUploadModal(true)}
-            className="flex items-center gap-2 px-5 py-3 bg-[#0052CC] hover:bg-[#0066FF] text-white font-bold text-xs rounded-full cursor-pointer shadow-md shadow-[#0052CC]/10 transition-all font-sans"
+            className="btn btn-soft"
+            onClick={() => setFiltersOpen((v) => !v)}
+            aria-label="Filtres avancés"
           >
-            <Icons.UploadCloud className="w-4 h-4" />
-            Déposer une pièce (GED)
+            <Icons.SlidersHorizontal className="h-3.5 w-3.5" />
+            Filtres
+            {activeFilterCount > 0 && (
+              <span className="ml-0.5 rounded-full bg-[var(--gold)] px-1.5 py-0.5 text-[9px] font-bold text-[#14100a]">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
+          <button className="btn btn-gold" onClick={() => setImportOpen(true)} aria-label="Importer un document">
+            <Icons.UploadCloud className="h-4 w-4" />
+            Importer
           </button>
         </div>
+      </header>
+
+      {/* ── KPIs ────────────────────────────────────────────────── */}
+      <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          { label: "Documents actifs", value: documents.length, icon: Icons.Files, hint: "pièces scellées" },
+          { label: "Volume chiffré", value: formatBytes(kpis.volume), icon: Icons.HardDrive, hint: "stockage froid" },
+          { label: "Expirent sous 30 j", value: kpis.expiring, icon: Icons.TimerReset, hint: "à renouveler" },
+          { label: "Corbeille", value: trashedDocuments.length, icon: Icons.Trash2, hint: "rétention 30 jours" },
+        ].map((kpi, index) => (
+          <div
+            key={kpi.label}
+            className="card anim-rise p-4"
+            style={{ animationDelay: `${index * 45}ms` }}
+          >
+            <div className="flex items-start justify-between">
+              <p className="eyebrow">{kpi.label}</p>
+              <kpi.icon className="h-3.5 w-3.5 text-[var(--faint)]" />
+            </div>
+            <p className="mono mt-3 text-[22px] font-medium leading-none ink">{kpi.value}</p>
+            <p className="faint mt-1.5 text-[10.5px]">{kpi.hint}</p>
+          </div>
+        ))}
       </div>
 
-      {/* Multilevel Filters Board */}
-      <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-[0_4px_20px_rgba(0,0,0,0.015)] space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
-          
-          {/* Category Selector */}
-          <div>
-            <label className="block text-slate-400 font-mono font-bold tracking-widest uppercase mb-1.5 text-[9px]">Catégorie Générale</label>
-            <select
-              value={selectedCategory}
-              onChange={(e) => {
-                setSelectedCategory(e.target.value);
-                setSelectedType(""); // Reset type
-              }}
-              className="w-full bg-slate-50 p-3 border border-slate-200/60 rounded-xl text-slate-700 font-semibold focus:outline-none focus:border-[#0052CC] focus:bg-white"
-            >
-              <option value="">Toutes les catégories</option>
-              {categories.map(c => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </select>
-          </div>
-
-          {/* Document Type Selector */}
-          <div>
-            <label className="block text-slate-400 font-mono font-bold tracking-widest uppercase mb-1.5 text-[9px]">Type de Document</label>
-            <select
-              value={selectedType}
-              onChange={(e) => setSelectedType(e.target.value)}
-              className="w-full bg-slate-50 p-3 border border-slate-200/60 rounded-xl text-slate-700 font-semibold focus:outline-none focus:border-[#0052CC] focus:bg-white"
-            >
-              <option value="">Tous les types</option>
-              {documentTypes
-                .filter(dt => !selectedCategory || dt.categoryId === selectedCategory)
-                .map(dt => (
-                  <option key={dt.id} value={dt.id}>{dt.name}</option>
-                ))}
-            </select>
-          </div>
-
-          {/* Employee target filter - Custom Searchable Autocomplete */}
-          <div className="relative">
-            <label className="block text-slate-400 font-mono font-bold tracking-widest uppercase mb-1.5 text-[9px]">Titulaire du dossier</label>
-            <div className="relative">
-              <input
-                type="text"
-                placeholder="Chercher par nom..."
-                value={filterEmpSearch}
-                onChange={(e) => {
-                  setFilterEmpSearch(e.target.value);
-                  setShowFilterEmpSuggestions(true);
-                  if (!e.target.value) {
-                    setSelectedEmployee("");
-                  }
-                }}
-                onFocus={() => setShowFilterEmpSuggestions(true)}
-                className="w-full bg-slate-50 pl-3 pr-8 py-3 border border-slate-205 rounded-xl text-slate-700 font-semibold focus:outline-none focus:border-[#0052CC] focus:bg-white text-xs"
-              />
-              {selectedEmployee && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedEmployee("");
-                    setFilterEmpSearch("");
-                  }}
-                  className="absolute right-2.5 top-3.5 text-slate-400 hover:text-slate-700 cursor-pointer"
-                >
-                  <Icons.X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-            
-            {showFilterEmpSuggestions && (
-              <>
-                <div 
-                  className="fixed inset-0 z-10" 
-                  onClick={() => setShowFilterEmpSuggestions(false)} 
-                />
-                <div className="absolute left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg z-20 max-h-56 overflow-y-auto divide-y divide-slate-100 py-1 font-sans text-xs">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedEmployee("");
-                      setFilterEmpSearch("");
-                      setShowFilterEmpSuggestions(false);
-                    }}
-                    className="w-full text-left px-4 py-2.5 hover:bg-slate-50 text-[#0052CC] font-bold"
-                  >
-                    -- Tous les titulaires --
-                  </button>
-                  {matchingFilterEmployees.map(u => (
-                    <button
-                      key={u.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedEmployee(u.id);
-                        setFilterEmpSearch(u.fullName);
-                        setShowFilterEmpSuggestions(false);
-                      }}
-                      className="w-full text-left px-4 py-2.5 hover:bg-slate-50 flex items-center justify-between text-slate-700 gap-2 font-medium"
-                    >
-                      <span className="truncate font-bold">{u.fullName}</span>
-                      <span className="text-[10px] font-mono font-semibold text-[#0052CC] shrink-0">{u.matricule}</span>
-                    </button>
-                  ))}
-                  {matchingFilterEmployees.length === 0 && (
-                    <p className="px-4 py-3 text-center text-slate-400 font-mono text-[10px]">Aucun collaborateur trouvé</p>
-                  )}
-                </div>
-              </>
+      {/* ── Barre d'outils ──────────────────────────────────────── */}
+      <div className="card mt-4 p-3">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
+          <div className="relative flex-1">
+            <Icons.Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--faint)]" />
+            <input
+              ref={searchRef}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Rechercher un fichier, un collaborateur, une empreinte…"
+              className="input pl-9 pr-9"
+              aria-label="Rechercher un document"
+            />
+            {query && (
+              <button
+                onClick={() => setQuery("")}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-[var(--faint)] hover:text-[var(--ink)]"
+                aria-label="Effacer la recherche"
+              >
+                <Icons.X className="h-3.5 w-3.5" />
+              </button>
             )}
           </div>
 
-          {/* Search text filter */}
-          <div>
-            <label className="block text-slate-400 font-mono font-bold tracking-widest uppercase mb-1.5 text-[9px]">Recherche textuelle</label>
-            <div className="relative">
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Ex. Contrat, fiches de paie..."
-                className="w-full bg-slate-50 pl-3 pr-8 py-3 border border-slate-200/60 rounded-xl text-slate-700 font-semibold focus:outline-none focus:border-[#0052CC] focus:bg-white"
-              />
-              {searchTerm && (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex rounded-xl border p-0.5 hairline" style={{ background: "var(--surface-2)" }}>
+              {(
+                [
+                  { id: "active", label: "Actifs", count: documents.length },
+                  { id: "trash", label: "Corbeille", count: trashedDocuments.length },
+                ] as const
+              ).map((tab) => (
                 <button
-                  onClick={() => setSearchTerm("")}
-                  className="absolute right-2.5 top-3.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  key={tab.id}
+                  onClick={() => setStatusFilter(tab.id)}
+                  aria-label={tab.id === "trash" ? "Afficher la corbeille" : "Afficher les documents actifs"}
+                  className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold transition-colors ${
+                    statusFilter === tab.id
+                      ? "bg-[var(--gold)] text-[#14100a]"
+                      : "text-[var(--muted)] hover:text-[var(--ink)]"
+                  }`}
                 >
-                  <Icons.X className="w-3.5 h-3.5" />
+                  {tab.label}
+                  <span className="ml-1.5 opacity-60">{tab.count}</span>
                 </button>
-              )}
+              ))}
             </div>
-          </div>
 
-        </div>
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value)}
+              className="select w-[132px]"
+              aria-label="Trier"
+            >
+              <option value="recent">Plus récents</option>
+              <option value="oldest">Plus anciens</option>
+              <option value="name">Nom (A→Z)</option>
+              <option value="size">Taille</option>
+            </select>
 
-        <div className="flex justify-between items-center bg-slate-50 px-4 py-2 rounded-xl border border-slate-200/50">
-          <span className="text-[10px] text-slate-500 font-mono uppercase tracking-widest font-bold">{filteredDocs.length} pièces documentaires tracées</span>
-          <button
-            onClick={() => {
-              setSelectedCategory("");
-              setSelectedType("");
-              setSelectedEmployee("");
-              setSearchTerm("");
-            }}
-            className="text-[10.5px] text-[#0052CC] hover:text-[#0066FF] underline underline-offset-4 font-bold cursor-pointer"
-          >
-            Réinitialiser les filtres
-          </button>
-        </div>
-      </div>
-
-      {/* Main documents table list */}
-      <div className="bg-white border border-slate-100 rounded-3xl overflow-hidden shadow-[0_4px_25px_rgba(0,0,0,0.01)]">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-650 min-w-[#805px]">
-            <thead>
-              <tr className="bg-slate-50 uppercase text-[9px] font-bold tracking-widest text-[#71717a] border-b border-slate-100">
-                <th className="py-4 px-6">Nom de l'archive</th>
-                <th className="py-4 px-4">Catégorie Mère</th>
-                <th className="py-4 px-4">Type Spécifique</th>
-                <th className="py-4 px-4">Titulaire RH</th>
-                <th className="py-4 px-4">Date de dépôt</th>
-                <th className="py-4 px-3">Taille</th>
-                <th className="py-4 px-6 text-right">Registre Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 font-semibold text-slate-705 bg-white">
-              {filteredDocs.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="text-center py-16 text-slate-450 bg-white">
-                    <Icons.FileX2 className="w-10 h-10 text-slate-350 mx-auto mb-2" />
-                    Aucune archive correspondante dans les serveurs de Libreville.
-                  </td>
-                </tr>
-              ) : (
-                filteredDocs.map((doc) => {
-                  const docTypeObj = documentTypes.find(t => t.id === doc.documentTypeId);
-                  const catObj = categories.find(c => c.id === docTypeObj?.categoryId);
-                  const empObj = employees.find(e => e.id === doc.employeeId);
-
-                  const colorMap: any = {
-                    "blue-500": "bg-[#0052CC]/10 text-[#0052CC] border-[#0052CC]/15",
-                    "green-500": "bg-[#00C853]/10 text-[#00C853] border-[#00C853]/15",
-                    "amber-500": "bg-amber-100/60 text-amber-600 border-amber-200/50",
-                    "rose-500": "bg-[#FF3B30]/10 text-[#FF3B30] border-[#FF3B30]/15",
-                    "purple-500": "bg-purple-100/60 text-purple-700 border-purple-200/50",
-                    "indigo-500": "bg-indigo-100/60 text-indigo-700 border-indigo-200/50",
-                    "teal-500": "bg-teal-100/60 text-teal-700 border-teal-200/50",
-                    "cyan-500": "bg-cyan-100/60 text-cyan-700 border-cyan-200/50"
-                  };
-                  
-                  const borderBadge = colorMap[docTypeObj?.iconColor || "blue-500"] || "bg-slate-100 text-slate-605 border-slate-200";
-
-                  return (
-                    <tr key={doc.id} className="hover:bg-slate-50/50 transition-colors">
-                      <td className="py-4 px-6 font-bold text-slate-900 flex items-center gap-3.5">
-                        <Icons.FileText className="w-4.5 h-4.5 text-[#0052CC] shrink-0" />
-                        <div>
-                          <p className="text-slate-800 hover:text-[#0052CC]">{doc.originalFileName}</p>
-                          <span className="text-[9.5px] text-slate-400 font-normal mt-0.5 block">{doc.description || "Aucune note d'archivage"}</span>
-                        </div>
-                      </td>
-                      <td className="py-4 px-4 text-slate-500">
-                        <span className="px-2.5 py-1 bg-slate-50 text-slate-650 rounded-lg text-[10px] border border-slate-200">
-                          {catObj?.name || "Général"}
-                        </span>
-                      </td>
-                      <td className="py-4 px-4">
-                        <span className={`px-2.5 py-1 rounded-lg text-[9.5px] font-bold border ${borderBadge}`}>
-                          {docTypeObj?.name || "Standard Banque"}
-                        </span>
-                      </td>
-                      <td className="py-4 px-4">
-                        <div className="flex items-center gap-2">
-                          <img src={empObj?.photoUrl} className="w-6 h-6 rounded-full object-cover border border-slate-200/50" alt="" />
-                          <span className="text-slate-700 font-bold font-sans">{empObj?.fullName || "Aimé Mbili"}</span>
-                        </div>
-                      </td>
-                      <td className="py-4 px-4 text-slate-450 font-mono">
-                        {new Date(doc.uploadDate).toLocaleDateString("fr-FR")} {new Date(doc.uploadDate).toTimeString().substr(0,5)}
-                      </td>
-                      <td className="py-4 px-3 font-mono text-slate-500">
-                        {(doc.fileSize / (1024 * 1024)).toFixed(2)} MB
-                      </td>
-                      <td className="py-4 px-6 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            title="Visualiser cette archive"
-                            onClick={() => setViewingDoc(doc)}
-                            className="p-1.5 border border-slate-200 bg-slate-50 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
-                          >
-                            <Icons.Eye className="w-3.5 h-3.5" />
-                          </button>
-
-                          <button
-                            title="Télécharger cette archive PDF"
-                            onClick={() => handleDownloadDocPDF(doc)}
-                            className="p-1.5 border border-slate-200 bg-slate-50 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
-                          >
-                            <Icons.Download className="w-3.5 h-3.5" />
-                          </button>
-
-                          <button
-                            title="Imprimer cette archive"
-                            onClick={() => handlePrintDocPDF(doc)}
-                            className="p-1.5 border border-slate-200 bg-slate-50 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
-                          >
-                            <Icons.Printer className="w-3.5 h-3.5" />
-                          </button>
-                          
-                          {["SUPER_ADMIN", "DRH", "RH_MANAGER"].includes(currentUser?.roleName) && (
-                            <button
-                              title="Placer à la corbeille centrale"
-                              onClick={() => setDeletingDoc(doc)}
-                              className="p-1.5 border border-red-200 rounded-lg text-[#FF3B30] hover:bg-[#FF3B30]/5 transition-all cursor-pointer"
-                            >
-                              <Icons.Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Floating Modal for File Upload & Indexing */}
-      {showUploadModal && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-md flex items-center justify-center z-50 p-4">
-          <div className="bg-white border border-slate-100 rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl animate-slide-up">
-            
-            <div className="bg-slate-50 p-5 text-slate-800 flex items-center justify-between border-b border-slate-200">
-              <div className="flex items-center gap-2">
-                <Icons.UploadCloud className="w-4 h-4 text-[#0052CC]" />
-                <h3 className="text-sm font-bold text-slate-800">Verser une archive sécurisée (GED)</h3>
-              </div>
+            <div className="flex rounded-xl border p-0.5 hairline" style={{ background: "var(--surface-2)" }}>
               <button
-                onClick={() => setShowUploadModal(false)}
-                className="text-slate-400 hover:text-slate-800 cursor-pointer"
+                onClick={() => setView("table")}
+                className={`btn-icon h-7 w-7 ${view === "table" ? "!text-[var(--gold)]" : ""}`}
+                aria-label="Vue tableau"
+                title="Vue tableau"
               >
-                <Icons.X className="w-4 h-4" />
+                <Icons.List className="h-3.5 w-3.5" />
+              </button>
+              <button
+                onClick={() => setView("grid")}
+                className={`btn-icon h-7 w-7 ${view === "grid" ? "!text-[var(--gold)]" : ""}`}
+                aria-label="Vue grille"
+                title="Vue grille"
+              >
+                <Icons.LayoutGrid className="h-3.5 w-3.5" />
               </button>
             </div>
-
-            <form onSubmit={handleSubmitUpload} className="p-6 space-y-5 text-xs text-slate-600 font-semibold">
-              
-              {/* Drag n drop container */}
-              <div
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={handleFileDropMock}
-                className="border-2 border-dashed border-slate-200 rounded-2xl p-6 text-center bg-slate-50 hover:border-[#0052CC] hover:bg-[#0052CC]/5 transition-all relative cursor-pointer"
-              >
-                <Icons.FileUp className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-                {fileName ? (
-                  <div>
-                    <p className="font-bold text-[#0052CC] mb-1">{fileName}</p>
-                    <p className="text-[10px] text-slate-500 font-mono">{(fileSize / 1024).toFixed(0)} KB · {fileMime.toUpperCase()}</p>
-                  </div>
-                ) : (
-                  <div>
-                    <p className="font-bold text-slate-700">Glissez-déposez le fichier du salarié ici</p>
-                    <p className="text-[10px] text-slate-450 mt-1 font-normal">Formats acceptés : PDF, PNG, JPG (Max 50 Mo)</p>
-                  </div>
-                )}
-                <input
-                  type="file"
-                  onChange={handleFileSelectMock}
-                  className="absolute inset-0 opacity-0 cursor-pointer"
-                />
-              </div>
-
-              {/* Form entries */}
-              <div className="grid grid-cols-2 gap-4">
-                
-                <div>
-                  <label className="block text-slate-400 font-mono tracking-widest uppercase mb-1.5 text-[9px]">Gabarit Documentaire *</label>
-                  <select
-                    required
-                    value={docType}
-                    onChange={(e) => setDocType(e.target.value)}
-                    className="w-full bg-slate-50 p-3 border border-slate-200/60 rounded-xl text-slate-700 focus:outline-none focus:bg-white focus:border-[#0052CC]"
-                  >
-                    <option value="">-- Choisir type --</option>
-                    {documentTypes.map(dt => (
-                      <option key={dt.id} value={dt.id}>{dt.name}</option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Searchable Autocomplete and Suggestion List */}
-                <div className="relative">
-                  <label className="block text-slate-400 font-mono tracking-widest uppercase mb-1.5 text-[9px]">Salarié concerné *</label>
-                  <div className="relative">
-                    <input
-                      required
-                      type="text"
-                      placeholder="Saisir pour chercher..."
-                      value={uploadEmpSearch}
-                      onChange={(e) => {
-                        setUploadEmpSearch(e.target.value);
-                        setShowUploadEmpSuggestions(true);
-                      }}
-                      onFocus={() => setShowUploadEmpSuggestions(true)}
-                      className="w-full bg-slate-50 pl-3 pr-8 py-3 border border-slate-200/60 rounded-xl text-slate-700 focus:outline-none focus:bg-white focus:border-[#0052CC] text-xs"
-                    />
-                    {employeeId && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEmployeeId("");
-                          setUploadEmpSearch("");
-                        }}
-                        className="absolute right-2.5 top-3.5 text-slate-400 hover:text-slate-750 cursor-pointer"
-                      >
-                        <Icons.X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                  
-                  {showUploadEmpSuggestions && (
-                    <>
-                      <div 
-                        className="fixed inset-0 z-10" 
-                        onClick={() => setShowUploadEmpSuggestions(false)} 
-                      />
-                      <div className="absolute left-0 right-0 mt-1 bg-white border border-slate-150 rounded-xl shadow-lg z-20 max-h-48 overflow-y-auto divide-y divide-slate-100 py-1 text-xs">
-                        {matchingUploadEmployees.map(u => (
-                          <button
-                            key={u.id}
-                            type="button"
-                            onClick={() => {
-                              setEmployeeId(u.id);
-                              setUploadEmpSearch(u.fullName);
-                              setShowUploadEmpSuggestions(false);
-                            }}
-                            className="w-full text-left px-4 py-2 hover:bg-slate-50 flex items-center justify-between text-slate-700 font-semibold"
-                          >
-                            <span>{u.fullName}</span>
-                            <span className="text-[10px] font-mono text-[#0052CC]">{u.matricule}</span>
-                          </button>
-                        ))}
-                        {matchingUploadEmployees.length === 0 && (
-                          <p className="px-4 py-3 text-center text-slate-450 font-mono text-[9px]">Aucun collaborateur trouvé</p>
-                        )}
-                      </div>
-                    </>
-                  )}
-                </div>
-
-              </div>
-
-              <div>
-                <label className="block text-slate-400 font-mono tracking-widest uppercase mb-1.5 text-[9px]">Justification administrative</label>
-                <textarea
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Notes importantes concernant la pièce versée (ex. Avenant signé par DG)..."
-                  rows={2}
-                  className="w-full bg-slate-50 p-3 border border-slate-200/60 rounded-xl text-slate-705 text-xs focus:outline-none focus:bg-white focus:border-[#0052CC] resize-none"
-                />
-              </div>
-
-              <div className="flex items-center gap-2 p-3 bg-blue-50/50 text-[#0052CC] border border-[#0052CC]/10 rounded-xl text-[10px] leading-relaxed">
-                <Icons.Sparkles className="w-4 h-4 shrink-0" />
-                <span>
-                  **Audit de versement :** En soumettant ce formulaire, un condensat SHA-256 cryptographique du fichier sera calculé et sauvegardé dans le journal d'audit de sécurité d'AFG Bank.
-                </span>
-              </div>
-
-              <div className="flex items-center justify-end gap-3 border-t border-slate-100 pt-5">
-                <button
-                  type="button"
-                  onClick={() => setShowUploadModal(false)}
-                  className="px-5 py-2.5 border border-slate-200 text-slate-500 rounded-full hover:bg-slate-50 font-bold cursor-pointer"
-                >
-                  Annuler
-                </button>
-                <button
-                  type="submit"
-                  disabled={!fileName || !docType}
-                  className="px-6 py-2.5 bg-[#0052CC] hover:bg-[#0066FF] text-white rounded-full font-bold transition-all disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer shadow-sm"
-                >
-                  Déposer & Indexer
-                </button>
-              </div>
-
-            </form>
           </div>
         </div>
-      )}
 
-      {/* CONFIRMATION DE SUPPRESSION (MODAL PREMIUM) */}
-      {deletingDoc && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl max-w-sm w-full p-6 space-y-4 animate-slide-up border border-slate-150 text-xs text-slate-650 font-semibold">
-            <h3 className="text-sm font-black text-slate-900 leading-tight">Placer l'archive à la corbeille ?</h3>
-            <p className="text-slate-500 font-medium leading-relaxed">
-              Voulez-vous déplacer l'archive <strong className="text-slate-805">{deletingDoc.originalFileName}</strong> vers la corbeille temporaire d'AFG Bank ? Les auditeurs de Libreville conserveront un droit de restauration de 30 jours.
+        {/* Filtres avancés */}
+        {filtersOpen && (
+          <div className="anim-fade mt-3 grid gap-2 border-t pt-3 sm:grid-cols-2 xl:grid-cols-5 hairline">
+            <label className="block">
+              <span className="eyebrow mb-1 block">Type</span>
+              <select
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value)}
+                className="select"
+                aria-label="Filtrer par type"
+              >
+                <option value="">Tous les types</option>
+                {documentTypes.map((t: any) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="eyebrow mb-1 block">Catégorie</span>
+              <select
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className="select"
+                aria-label="Filtrer par catégorie"
+              >
+                <option value="">Toutes les catégories</option>
+                {categories.map((c: any) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="eyebrow mb-1 block">Collaborateur</span>
+              <select
+                value={employeeFilter}
+                onChange={(e) => setEmployeeFilter(e.target.value)}
+                className="select"
+                aria-label="Filtrer par collaborateur"
+              >
+                <option value="">Tous les collaborateurs</option>
+                {employees.map((e: any) => (
+                  <option key={e.id} value={e.id}>
+                    {e.fullName} · {e.matricule}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="eyebrow mb-1 block">Agence</span>
+              <select
+                value={agencyFilter}
+                onChange={(e) => setAgencyFilter(e.target.value)}
+                className="select"
+                aria-label="Filtrer par agence"
+              >
+                <option value="">Toutes les agences</option>
+                {agencies.map((a: any) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="eyebrow mb-1 block">Période</span>
+              <select
+                value={periodFilter}
+                onChange={(e) => setPeriodFilter(e.target.value)}
+                className="select"
+                aria-label="Filtrer par période"
+              >
+                <option value="all">Toute la période</option>
+                <option value="7">7 derniers jours</option>
+                <option value="30">30 derniers jours</option>
+                <option value="90">90 derniers jours</option>
+                <option value="365">12 derniers mois</option>
+              </select>
+            </label>
+            <div className="sm:col-span-2 xl:col-span-5 flex justify-end">
+              <button onClick={resetFilters} className="btn btn-ghost btn-sm">
+                <Icons.RotateCcw className="h-3.5 w-3.5" />
+                Réinitialiser les filtres
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* ── Contenu ─────────────────────────────────────────────── */}
+      <div className="card mt-4 overflow-hidden">
+        {filtered.length === 0 ? (
+          <EmptyState
+            hasDocuments={documents.length > 0}
+            onImport={() => setImportOpen(true)}
+            onReset={resetFilters}
+          />
+        ) : view === "table" ? (
+          <TableView
+            items={pageItems}
+            selected={selected}
+            statusFilter={statusFilter}
+            typeById={typeById}
+            employeeById={employeeById}
+            agencyById={agencyById}
+            onToggle={toggleSelect}
+            onSelectAll={selectAllOnPage}
+            onPreview={setPreviewDoc}
+            onDownload={handleDownload}
+            onDelete={setDeleteTarget}
+            onRestore={handleRestore}
+            onCopyHash={copyHash}
+          />
+        ) : (
+          <GridView
+            items={pageItems}
+            selected={selected}
+            typeById={typeById}
+            employeeById={employeeById}
+            agencyById={agencyById}
+            onToggle={toggleSelect}
+            onPreview={setPreviewDoc}
+            onDownload={handleDownload}
+            onDelete={setDeleteTarget}
+            onRestore={handleRestore}
+          />
+        )}
+
+        {filtered.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 hairline">
+            <p className="faint text-[11px]">
+              <span className="mono text-[var(--ink)]">{filtered.length}</span> pièce(s) · page {page} /{" "}
+              {totalPages}
             </p>
-            <div className="flex justify-end gap-3 pt-2 font-bold">
+            <div className="flex items-center gap-1">
               <button
-                onClick={() => setDeletingDoc(null)}
-                className="px-4 py-2 border border-slate-200 rounded-full cursor-pointer text-slate-500 hover:bg-slate-50"
+                className="btn-icon"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
+                aria-label="Page précédente"
               >
-                Annuler
+                <Icons.ChevronLeft className="h-4 w-4" />
               </button>
+              {Array.from({ length: Math.min(5, totalPages) }).map((_, index) => {
+                const start = Math.max(1, Math.min(page - 2, totalPages - 4));
+                const value = start + index;
+                if (value > totalPages) return null;
+                return (
+                  <button
+                    key={value}
+                    onClick={() => setPage(value)}
+                    className={`h-8 w-8 rounded-lg text-[11.5px] font-semibold transition-colors ${
+                      value === page
+                        ? "bg-[var(--gold)] text-[#14100a]"
+                        : "text-[var(--muted)] hover:bg-[var(--surface-2)]"
+                    }`}
+                  >
+                    {value}
+                  </button>
+                );
+              })}
               <button
-                onClick={async () => {
-                  try {
-                    await onDelete(deletingDoc.id);
-                    toast.success("Document placé en corbeille centrale.");
-                    setDeletingDoc(null);
-                  } catch (err: any) {
-                    toast.error("Échec de suppression temporaire.");
-                  }
-                }}
-                className="px-4 py-2 bg-red-650 hover:bg-red-605 text-white rounded-full cursor-pointer"
+                className="btn-icon"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
+                aria-label="Page suivante"
               >
-                Mettre à la corbeille
+                <Icons.ChevronRight className="h-4 w-4" />
               </button>
             </div>
+          </div>
+        )}
+      </div>
+
+      {/* ── Barre d'actions groupées ────────────────────────────── */}
+      {selected.size > 0 && (
+        <div className="anim-pop fixed bottom-6 left-1/2 z-40 -translate-x-1/2">
+          <div className="glass flex items-center gap-2 rounded-full px-3 py-2 shadow-2xl">
+            <span className="mono ml-1 rounded-full bg-[var(--gold)] px-2 py-1 text-[10px] font-bold text-[#14100a]">
+              {selected.size}
+            </span>
+            <span className="muted text-[11.5px]">sélectionné(s)</span>
+            <span className="mx-1 h-5 w-px bg-[var(--line)]" />
+            <button className="btn btn-soft btn-sm" onClick={handleBulkDownload}>
+              <Icons.Download className="h-3.5 w-3.5" />
+              Télécharger
+            </button>
+            <button className="btn btn-soft btn-sm !text-[var(--danger)]" onClick={handleBulkDelete}>
+              <Icons.Trash2 className="h-3.5 w-3.5" />
+              Supprimer
+            </button>
+            <button className="btn-icon" onClick={() => setSelected(new Set())} aria-label="Annuler la sélection">
+              <Icons.X className="h-4 w-4" />
+            </button>
           </div>
         </div>
       )}
 
-      {/* VISUALISEUR DE DOCUMENT (MODAL PREMIUM) */}
-      {viewingDoc && (
+      {/* ── Modales ─────────────────────────────────────────────── */}
+      {previewDoc && (
         <DocumentViewer
-          document={viewingDoc}
+          document={previewDoc}
           documentTypes={documentTypes}
           categories={categories}
           employees={employees}
-          onClose={() => setViewingDoc(null)}
-          onDownload={handleDownloadDocPDF}
-          onPrint={handlePrintDocPDF}
+          onClose={() => setPreviewDoc(null)}
+          onDownload={handleDownload}
+          onPrint={(doc: any) => {
+            downloadDocumentCertificate(doc, context(doc));
+            toast.info("Impression : le récépissé PDF a été généré.");
+          }}
         />
       )}
 
+      {deleteTarget && (
+        <Modal onClose={() => setDeleteTarget(null)} width="max-w-md">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[rgba(226,87,76,0.12)] text-[var(--danger)]">
+              <Icons.AlertTriangle className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-[15px] font-semibold ink">Déplacer vers la corbeille ?</h3>
+              <p className="muted mt-1 text-[12px] leading-relaxed">
+                «&nbsp;{deleteTarget.originalFileName}&nbsp;» sera conservé 30 jours puis purgé
+                définitivement. L'action est tracée dans le journal d'audit.
+              </p>
+            </div>
+          </div>
+          <div className="mt-5 flex justify-end gap-2">
+            <button className="btn btn-soft" onClick={() => setDeleteTarget(null)}>
+              Annuler
+            </button>
+            <button
+              className="btn"
+              style={{ background: "var(--danger)", color: "#fff" }}
+              onClick={confirmDelete}
+            >
+              <Icons.Trash2 className="h-3.5 w-3.5" />
+              Envoyer en corbeille
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {importOpen && (
+        <ImportModal
+          documentTypes={documentTypes}
+          employees={employees}
+          currentUser={currentUser}
+          onClose={() => setImportOpen(false)}
+          onUpload={onUpload}
+          onOpenDocument={(doc: any) => {
+            setImportOpen(false);
+            setPreviewDoc(doc);
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+/* ────────────────────────────────────────────────────────────────
+   Table
+   ──────────────────────────────────────────────────────────────── */
+function TableView({
+  items,
+  selected,
+  statusFilter,
+  typeById,
+  employeeById,
+  agencyById,
+  onToggle,
+  onSelectAll,
+  onPreview,
+  onDownload,
+  onDelete,
+  onRestore,
+  onCopyHash,
+}: any) {
+  const allSelected = items.length > 0 && items.every((d: any) => selected.has(d.id));
+
+  return (
+    <div className="overflow-x-auto scroll-thin">
+      <table className="data-table min-w-[1080px]">
+        <thead>
+          <tr>
+            <th className="w-9">
+              <input
+                type="checkbox"
+                checked={allSelected}
+                onChange={onSelectAll}
+                className="h-3.5 w-3.5 cursor-pointer accent-[var(--gold)]"
+                aria-label="Tout sélectionner"
+              />
+            </th>
+            <th>Document</th>
+            <th>Type</th>
+            <th>Collaborateur</th>
+            <th className="hidden xl:table-cell">Agence</th>
+            <th>Importé le</th>
+            <th className="hidden lg:table-cell">Taille</th>
+            <th className="hidden lg:table-cell">SHA-256</th>
+            <th>Statut</th>
+            <th className="text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((doc: any) => {
+            const visual = fileVisual(doc.mimeType);
+            const type = typeById.get(doc.documentTypeId);
+            const emp = employeeById.get(doc.employeeId);
+            const agency = agencyById.get(doc.agencyId);
+            const isSelected = selected.has(doc.id);
+            return (
+              <tr key={doc.id} data-selected={isSelected}>
+                <td>
+                  <input
+                    type="checkbox"
+                    checked={isSelected}
+                    onChange={() => onToggle(doc.id)}
+                    className="h-3.5 w-3.5 cursor-pointer accent-[var(--gold)]"
+                    aria-label={`Sélectionner ${doc.originalFileName}`}
+                  />
+                </td>
+                <td>
+                  <button
+                    onClick={() => onPreview(doc)}
+                    className="group flex items-center gap-2.5 text-left"
+                  >
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border hairline" style={{ background: "var(--surface-2)" }}>
+                      <visual.icon className={`h-4 w-4 ${visual.tone}`} />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block max-w-[240px] truncate text-[12px] font-medium text-[var(--ink)] group-hover:text-[var(--gold)]">
+                        {doc.originalFileName}
+                      </span>
+                      <span className="faint block max-w-[240px] truncate text-[10px]">
+                        {doc.description || "Sans description"}
+                      </span>
+                    </span>
+                  </button>
+                </td>
+                <td>
+                  <span className="chip">{type?.name ?? "Document"}</span>
+                </td>
+                <td>
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full border text-[9px] font-semibold hairline" style={{ background: "var(--surface-2)" }}>
+                      {initials(emp?.fullName)}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block max-w-[130px] truncate text-[11.5px] text-[var(--ink-soft)]">
+                        {emp?.fullName ?? "Non associé"}
+                      </span>
+                      <span className="mono faint block text-[9.5px]">{emp?.matricule ?? "—"}</span>
+                    </span>
+                  </div>
+                </td>
+                <td className="hidden xl:table-cell">
+                  <span className="text-[11px]">{agency?.name?.replace("AFG BANK ", "") ?? "—"}</span>
+                </td>
+                <td>
+                  <span className="mono text-[10.5px] text-[var(--muted)]">{formatDate(doc.uploadDate)}</span>
+                </td>
+                <td className="hidden lg:table-cell">
+                  <span className="mono text-[10.5px] text-[var(--muted)]">{formatBytes(Number(doc.fileSize) || 0)}</span>
+                </td>
+                <td className="hidden lg:table-cell">
+                  <button
+                    onClick={() => onCopyHash(String(doc.checksum ?? ""))}
+                    className="mono flex items-center gap-1 text-[10px] text-[var(--muted)] hover:text-[var(--gold)]"
+                    title="Copier l'empreinte complète"
+                  >
+                    {String(doc.checksum ?? "—").slice(0, 12)}…
+                    <Icons.Copy className="h-3 w-3" />
+                  </button>
+                </td>
+                <td>
+                  <StatusBadge doc={doc} statusFilter={statusFilter} />
+                  <span className="mono faint ml-1 text-[9px]">v{doc.version ?? 1}</span>
+                </td>
+                <td>
+                  <div className="flex items-center justify-end gap-1">
+                    <button
+                      onClick={() => onDownload(doc)}
+                      className="btn btn-soft btn-sm"
+                      title="Télécharger le certificat d'accès"
+                    >
+                      <Icons.Download className="h-3.5 w-3.5" />
+                      Télécharger
+                    </button>
+                    <button
+                      onClick={() => onPreview(doc)}
+                      className="btn-icon"
+                      title="Prévisualiser"
+                      aria-label={`Prévisualiser ${doc.originalFileName}`}
+                    >
+                      <Icons.Eye className="h-4 w-4" />
+                    </button>
+                    {statusFilter === "trash" ? (
+                      <button
+                        onClick={() => onRestore(doc)}
+                        className="btn-icon gold"
+                        title="Restaurer"
+                        aria-label={`Restaurer ${doc.originalFileName}`}
+                      >
+                        <Icons.RotateCcw className="h-4 w-4" />
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => onDelete(doc)}
+                        className="btn-icon danger"
+                        title="Supprimer"
+                        aria-label={`Supprimer ${doc.originalFileName}`}
+                      >
+                        <Icons.Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/* ────────────────────────────────────────────────────────────────
+   Grille
+   ──────────────────────────────────────────────────────────────── */
+function GridView({
+  items,
+  selected,
+  typeById,
+  employeeById,
+  agencyById,
+  onToggle,
+  onPreview,
+  onDownload,
+  onDelete,
+  onRestore,
+}: any) {
+  return (
+    <div className="grid gap-3 p-3 sm:grid-cols-2 xl:grid-cols-3">
+      {items.map((doc: any, index: number) => {
+        const visual = fileVisual(doc.mimeType);
+        const type = typeById.get(doc.documentTypeId);
+        const emp = employeeById.get(doc.employeeId);
+        const agency = agencyById.get(doc.agencyId);
+        const isSelected = selected.has(doc.id);
+        return (
+          <article
+            key={doc.id}
+            className="anim-rise group relative flex flex-col rounded-2xl border p-4 transition-all hover:-translate-y-0.5 hairline"
+            style={{
+              background: isSelected ? "rgba(201,168,76,0.07)" : "var(--surface-2)",
+              animationDelay: `${index * 35}ms`,
+            }}
+          >
+            <div className="flex items-start justify-between">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl border hairline" style={{ background: "var(--bg-soft)" }}>
+                <visual.icon className={`h-5 w-5 ${visual.tone}`} />
+              </span>
+              <input
+                type="checkbox"
+                checked={isSelected}
+                onChange={() => onToggle(doc.id)}
+                className="h-3.5 w-3.5 cursor-pointer accent-[var(--gold)]"
+                aria-label={`Sélectionner ${doc.originalFileName}`}
+              />
+            </div>
+
+            <button onClick={() => onPreview(doc)} className="mt-3 text-left">
+              <h3 className="line-clamp-2 text-[12.5px] font-medium leading-snug text-[var(--ink)] group-hover:text-[var(--gold)]">
+                {doc.originalFileName}
+              </h3>
+              <p className="faint mt-1 line-clamp-1 text-[10.5px]">{doc.description || "Sans description"}</p>
+            </button>
+
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <span className="chip">{type?.name ?? "Document"}</span>
+              <StatusBadge doc={doc} statusFilter={doc.isDeleted ? "trash" : "active"} />
+              <span className="chip mono">v{doc.version ?? 1}</span>
+            </div>
+
+            <div className="mt-3 space-y-1 border-t pt-3 text-[10.5px] hairline">
+              <p className="flex items-center justify-between">
+                <span className="faint">Collaborateur</span>
+                <span className="truncate pl-2 text-[var(--ink-soft)]">{emp?.fullName ?? "—"}</span>
+              </p>
+              <p className="flex items-center justify-between">
+                <span className="faint">Agence</span>
+                <span className="truncate pl-2 text-[var(--ink-soft)]">
+                  {agency?.name?.replace("AFG BANK ", "") ?? "—"}
+                </span>
+              </p>
+              <p className="flex items-center justify-between">
+                <span className="faint">Importé le</span>
+                <span className="mono text-[var(--ink-soft)]">{formatDate(doc.uploadDate)}</span>
+              </p>
+              <p className="flex items-center justify-between">
+                <span className="faint">Taille</span>
+                <span className="mono text-[var(--ink-soft)]">{formatBytes(Number(doc.fileSize) || 0)}</span>
+              </p>
+            </div>
+
+            <div className="mt-3 flex items-center gap-1.5">
+              <button className="btn btn-soft btn-sm flex-1" onClick={() => onDownload(doc)}>
+                <Icons.Download className="h-3.5 w-3.5" />
+                Télécharger
+              </button>
+              <button className="btn-icon" onClick={() => onPreview(doc)} aria-label="Prévisualiser">
+                <Icons.Eye className="h-4 w-4" />
+              </button>
+              {doc.isDeleted ? (
+                <button className="btn-icon gold" onClick={() => onRestore(doc)} aria-label="Restaurer">
+                  <Icons.RotateCcw className="h-4 w-4" />
+                </button>
+              ) : (
+                <button className="btn-icon danger" onClick={() => onDelete(doc)} aria-label="Supprimer">
+                  <Icons.Trash2 className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
+function StatusBadge({ doc, statusFilter }: { doc: any; statusFilter: string }) {
+  if (doc.isDeleted || statusFilter === "trash") return <span className="chip chip-danger">Corbeille</span>;
+  const days = daysUntil(doc.expiresAt);
+  if (days !== null && days < 0) return <span className="chip chip-danger">Expiré</span>;
+  if (days !== null && days <= 30) return <span className="chip chip-warn">Expire {days} j</span>;
+  return <span className="chip chip-ok">Actif</span>;
+}
+
+/* ────────────────────────────────────────────────────────────────
+   État vide
+   ──────────────────────────────────────────────────────────────── */
+function EmptyState({
+  hasDocuments,
+  onImport,
+  onReset,
+}: {
+  hasDocuments: boolean;
+  onImport: () => void;
+  onReset: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center px-6 py-20 text-center">
+      <div className="relative mb-5">
+        <div
+          className="absolute inset-0 rounded-full blur-2xl"
+          style={{ background: "radial-gradient(circle, rgba(201,168,76,0.28), transparent 70%)" }}
+        />
+        <div
+          className="relative flex h-16 w-16 items-center justify-center rounded-2xl border"
+          style={{ background: "var(--surface-2)", borderColor: "var(--gold-line)" }}
+        >
+          <Icons.Inbox className="h-7 w-7 text-[var(--gold)]" />
+        </div>
+      </div>
+      <h3 className="font-display text-[22px] ink">
+        {hasDocuments ? "Aucune pièce ne correspond" : "Le coffre-fort est prêt"}
+      </h3>
+      <p className="muted mt-2 max-w-sm text-[12px] leading-relaxed">
+        {hasDocuments
+          ? "Ajustez votre recherche ou réinitialisez les filtres pour retrouver vos archives."
+          : "Versez votre première archive RH : elle sera scellée par empreinte SHA-256 et tracée dans le journal d'audit."}
+      </p>
+      <div className="mt-5 flex items-center gap-2">
+        {hasDocuments && (
+          <button className="btn btn-soft" onClick={onReset}>
+            <Icons.RotateCcw className="h-3.5 w-3.5" />
+            Réinitialiser
+          </button>
+        )}
+        <button className="btn btn-gold" onClick={onImport}>
+          <Icons.UploadCloud className="h-4 w-4" />
+          Importer un document
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ────────────────────────────────────────────────────────────────
+   Modale générique
+   ──────────────────────────────────────────────────────────────── */
+function Modal({
+  children,
+  onClose,
+  width = "max-w-2xl",
+}: {
+  children: React.ReactNode;
+  onClose: () => void;
+  width?: string;
+}) {
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => event.key === "Escape" && onClose();
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-[999] flex items-center justify-center p-4"
+      style={{ background: "var(--scrim)", backdropFilter: "blur(8px)" }}
+      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+    >
+      <div className={`anim-pop card w-full ${width} max-h-[92vh] overflow-y-auto scroll-thin p-5`}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/* ────────────────────────────────────────────────────────────────
+   Import multi-fichiers
+   ──────────────────────────────────────────────────────────────── */
+function ImportModal({
+  documentTypes,
+  employees,
+  currentUser,
+  onClose,
+  onUpload,
+  onOpenDocument,
+}: {
+  documentTypes: any[];
+  employees: any[];
+  currentUser: any;
+  onClose: () => void;
+  onUpload: (payload: any) => Promise<any> | void;
+  onOpenDocument?: (doc: any) => void;
+}) {
+  const [files, setFiles] = useState<File[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const [documentTypeId, setDocumentTypeId] = useState(documentTypes[0]?.id ?? "");
+  const [employeeId, setEmployeeId] = useState(currentUser?.id ?? "");
+  const [description, setDescription] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [imported, setImported] = useState<any[]>([]);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const addFiles = (incoming: FileList | null) => {
+    if (!incoming) return;
+    const next = Array.from(incoming).filter((file) => file.size <= 50 * 1024 * 1024);
+    if (next.length !== incoming.length) toast.error("Certains fichiers dépassent 50 Mo.");
+    setFiles((prev) => [...prev, ...next.filter((f) => !prev.some((p) => p.name === f.name && p.size === f.size))]);
+  };
+
+  const submit = async () => {
+    if (!files.length) {
+      toast.error("Sélectionnez au moins un fichier.");
+      return;
+    }
+    if (!documentTypeId) {
+      toast.error("Choisissez un type de document.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const sealed: any[] = [];
+      for (const file of files) {
+        const form = new FormData();
+        form.append("file", file);
+        form.append("documentTypeId", documentTypeId);
+        if (employeeId) form.append("employeeId", employeeId);
+        form.append(
+          "description",
+          description || `Versement du ${new Date().toLocaleDateString("fr-FR")}`
+        );
+        const result: any = await onUpload(form);
+        sealed.push(
+          result?.data ?? {
+            id: `local-${file.name}-${file.lastModified}`,
+            originalFileName: file.name,
+            fileSize: file.size,
+            mimeType: file.type || "application/octet-stream",
+            uploadDate: new Date().toISOString(),
+          }
+        );
+      }
+      setImported(sealed);
+      toast.success(`${files.length} document(s) scellé(s) et indexé(s).`);
+    } catch (error: any) {
+      toast.error(error?.message ?? "Import impossible.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Confirmation après enregistrement : un bouton « Voir » à côté de chaque
+  // pièce importée, et l'action principale conservée en bas de la modale.
+  if (imported.length > 0) {
+    return (
+      <Modal onClose={onClose} width="max-w-2xl">
+        <div className="flex items-start justify-between">
+          <div>
+            <p className="eyebrow">Versement enregistré</p>
+            <h3 className="font-display mt-1 text-[22px] ink">Archives scellées</h3>
+          </div>
+          <button className="btn-icon" onClick={onClose} aria-label="Fermer">
+            <Icons.X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div
+          className="mt-4 flex items-center gap-3 rounded-2xl border p-4"
+          style={{ background: "rgba(53,199,122,0.08)", borderColor: "rgba(53,199,122,0.3)" }}
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[rgba(53,199,122,0.16)] text-[var(--ok)]">
+            <Icons.CheckCircle2 className="h-5 w-5" />
+          </span>
+          <div>
+            <p className="text-[13px] font-semibold ink">
+              {imported.length} document(s) scellé(s) et indexé(s)
+            </p>
+            <p className="faint mt-0.5 text-[10.5px]">
+              Empreinte SHA-256 calculée · versement tracé dans le journal d'audit COBAC.
+            </p>
+          </div>
+        </div>
+
+        <ul className="mt-4 space-y-2">
+          {imported.map((doc, index) => (
+            <li
+              key={`${doc.id}-${index}`}
+              className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2 hairline"
+              style={{ background: "var(--surface-2)" }}
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <Icons.FileText className="h-3.5 w-3.5 shrink-0 text-[var(--gold)]" />
+                <span className="min-w-0">
+                  <span className="block truncate text-[11.5px] ink">{doc.originalFileName}</span>
+                  <span className="mono faint block text-[9.5px]">
+                    {formatBytes(Number(doc.fileSize) || 0)}
+                  </span>
+                </span>
+              </span>
+              <button
+                className="btn btn-soft btn-sm shrink-0"
+                onClick={() => onOpenDocument?.(doc)}
+                disabled={!onOpenDocument}
+              >
+                <Icons.Eye className="h-3.5 w-3.5" />
+                Voir
+              </button>
+            </li>
+          ))}
+        </ul>
+
+        <div
+          className="sticky bottom-0 mt-5 flex justify-end gap-2 border-t pt-3 hairline"
+          style={{ background: "var(--bg-soft)" }}
+        >
+          <button className="btn btn-soft" onClick={onClose}>
+            Fermer
+          </button>
+          <button
+            className="btn btn-gold"
+            onClick={() => {
+              setImported([]);
+              setFiles([]);
+              setDescription("");
+            }}
+          >
+            <Icons.UploadCloud className="h-4 w-4" />
+            Importer un autre
+          </button>
+        </div>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal onClose={onClose} width="max-w-2xl">
+      <div className="flex items-start justify-between">
+        <div>
+          <p className="eyebrow">Versement documentaire</p>
+          <h3 className="font-display mt-1 text-[22px] ink">Importer des archives</h3>
+        </div>
+        <button className="btn-icon" onClick={onClose} aria-label="Fermer">
+          <Icons.X className="h-4 w-4" />
+        </button>
+      </div>
+
+      <div
+        onDragOver={(event) => {
+          event.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(event) => {
+          event.preventDefault();
+          setDragging(false);
+          addFiles(event.dataTransfer.files);
+        }}
+        onClick={() => inputRef.current?.click()}
+        className="mt-4 cursor-pointer rounded-2xl border border-dashed p-7 text-center transition-colors"
+        style={{
+          borderColor: dragging ? "var(--gold)" : "var(--line-strong)",
+          background: dragging ? "rgba(201,168,76,0.07)" : "var(--surface-2)",
+        }}
+      >
+        <input
+          ref={inputRef}
+          type="file"
+          multiple
+          className="hidden"
+          accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.png,.jpg,.jpeg,.txt"
+          onChange={(event) => addFiles(event.target.files)}
+        />
+        <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border hairline" style={{ background: "var(--bg-soft)" }}>
+          <Icons.UploadCloud className="h-5 w-5 text-[var(--gold)]" />
+        </div>
+        <p className="mt-3 text-[12.5px] font-medium ink">
+          Glissez vos fichiers ici ou cliquez pour parcourir
+        </p>
+        <p className="faint mt-1 text-[10.5px]">
+          PDF, Word, Excel, images · 50 Mo maximum par fichier · empreinte SHA-256 automatique
+        </p>
+      </div>
+
+      {files.length > 0 && (
+        <ul className="mt-3 max-h-40 space-y-1.5 overflow-y-auto scroll-thin">
+          {files.map((file, index) => (
+            <li
+              key={`${file.name}-${index}`}
+              className="flex items-center justify-between rounded-xl border px-3 py-2 hairline"
+              style={{ background: "var(--surface-2)" }}
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <Icons.FileText className="h-3.5 w-3.5 shrink-0 text-[var(--gold)]" />
+                <span className="truncate text-[11.5px] ink">{file.name}</span>
+              </span>
+              <span className="flex items-center gap-2">
+                <span className="mono faint text-[10px]">{formatBytes(file.size)}</span>
+                <button
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setFiles((prev) => prev.filter((_, i) => i !== index));
+                  }}
+                  className="btn-icon h-6 w-6"
+                  aria-label={`Retirer ${file.name}`}
+                >
+                  <Icons.X className="h-3 w-3" />
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <label className="block">
+          <span className="eyebrow mb-1 block">Type de document *</span>
+          <select
+            value={documentTypeId}
+            onChange={(event) => setDocumentTypeId(event.target.value)}
+            className="select"
+          >
+            {documentTypes.map((type: any) => (
+              <option key={type.id} value={type.id}>
+                {type.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          <span className="eyebrow mb-1 block">Collaborateur</span>
+          <select value={employeeId} onChange={(event) => setEmployeeId(event.target.value)} className="select">
+            <option value="">Non associé</option>
+            {employees.map((employee: any) => (
+              <option key={employee.id} value={employee.id}>
+                {employee.fullName} · {employee.matricule}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <label className="mt-3 block">
+        <span className="eyebrow mb-1 block">Description administrative</span>
+        <textarea
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+          rows={2}
+          placeholder="Ex. Contrat CDI signé le 12/03, à conserver 10 ans…"
+          className="input"
+        />
+      </label>
+
+      <div className="mt-5 flex items-center justify-between gap-2">
+        <p className="faint flex items-center gap-1.5 text-[10.5px]">
+          <Icons.ShieldCheck className="h-3.5 w-3.5 text-[var(--gold)]" />
+          Versement tracé dans le journal d'audit COBAC
+        </p>
+        <div className="flex gap-2">
+          <button className="btn btn-soft" onClick={onClose}>
+            Annuler
+          </button>
+          <button className="btn btn-gold" onClick={submit} disabled={submitting}>
+            {submitting ? <Icons.Loader2 className="h-4 w-4 animate-spin" /> : <Icons.UploadCloud className="h-4 w-4" />}
+            Sceller {files.length > 0 ? `(${files.length})` : ""}
+          </button>
+        </div>
+      </div>
+    </Modal>
   );
 }

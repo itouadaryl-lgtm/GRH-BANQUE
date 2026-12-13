@@ -25,6 +25,24 @@ export function useGrhQueries(voirToutActive: boolean) {
     enabled,
   });
 
+  const trashedDocuments = useQuery({
+    queryKey: grhQueryKeys.trashedDocuments(voirToutActive),
+    queryFn: () => grhApi.fetchTrashedDocuments(voirToutActive),
+    enabled,
+  });
+
+  const categories = useQuery({
+    queryKey: grhQueryKeys.categories(voirToutActive),
+    queryFn: () => grhApi.fetchCategories(voirToutActive),
+    enabled,
+  });
+
+  const documentTypes = useQuery({
+    queryKey: grhQueryKeys.documentTypes(voirToutActive),
+    queryFn: () => grhApi.fetchDocumentTypes(voirToutActive),
+    enabled,
+  });
+
   const employees = useQuery({
     queryKey: grhQueryKeys.employees(voirToutActive),
     queryFn: () => grhApi.fetchEmployees(voirToutActive),
@@ -81,6 +99,9 @@ export function useGrhQueries(voirToutActive: boolean) {
     currentUser: me.data ?? null,
     stats: stats.data ?? null,
     documents: documents.data ?? [],
+    trashedDocuments: trashedDocuments.data ?? [],
+    categories: categories.data ?? [],
+    documentTypes: documentTypes.data ?? [],
     employees: employees.data ?? [],
     roles: roles.data ?? [],
     parameters: parameters.data ?? [],
@@ -95,6 +116,9 @@ export function useGrhQueries(voirToutActive: boolean) {
       me.refetch();
       stats.refetch();
       documents.refetch();
+      trashedDocuments.refetch();
+      categories.refetch();
+      documentTypes.refetch();
       employees.refetch();
       roles.refetch();
       parameters.refetch();

@@ -2,8 +2,8 @@ import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 const TAB_TO_PATH: Record<string, string> = {
-  dashboard: "/",
-  documents: "/documents",
+  dashboard: "/dashboard",
+  documents: "/",
   employees: "/employees",
   analytics: "/analytics",
   history: "/history",

@@ -11,9 +11,19 @@ import { Database } from "./store/database.js";
 import { requireAuth } from "./middleware/auth.js";
 import { registerAllRoutes } from "./routes/index.js";
 import { errorHandler } from "./middleware/error.middleware.js";
+import { seedDemoData } from "./data/demo-data.js";
 
 export async function createApp(db?: Database): Promise<{ app: Express; db: Database }> {
   const database = db ?? (await Database.create());
+
+  // Jeu de démonstration injecté une seule fois sur un coffre-fort vide.
+  if (process.env.DEMO_DATA !== "false") {
+    try {
+      seedDemoData(database);
+    } catch (error) {
+      console.error("[ARHI] Injection du jeu de démonstration impossible :", error);
+    }
+  }
   const app = express();
 
   // PRODUCTION: Serve static files FIRST (before auth middleware)

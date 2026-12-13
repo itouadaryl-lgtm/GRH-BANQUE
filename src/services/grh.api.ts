@@ -1,4 +1,4 @@
-import { api, apiGet, apiMutate, GRH_TOKEN_KEY } from "../services/api.client";
+import { api, apiGet, apiMutate, getAuthHeaders, GRH_TOKEN_KEY } from "../services/api.client";
 import type { Document, Role, SystemParameter, ActivityLog, ProfessionalCard, User, Agency, AccessRequest, Folder } from "../types";
 
 export interface SessionUser {
@@ -42,6 +42,10 @@ export const grhApi = {
   fetchMe: (voirTout = false) => apiGet<SessionUser>("/api/auth/me", voirTout),
   fetchStats: (voirTout = false) => apiGet<Record<string, unknown>>("/api/dashboard/stats", voirTout),
   fetchDocuments: (voirTout = false) => apiGet<Document[]>("/api/documents", voirTout),
+  fetchTrashedDocuments: (voirTout = false) =>
+    apiGet<Document[]>("/api/documents?isDeleted=true", voirTout),
+  fetchCategories: (voirTout = false) => apiGet<any[]>("/api/categories", voirTout),
+  fetchDocumentTypes: (voirTout = false) => apiGet<any[]>("/api/document-types", voirTout),
   fetchEmployees: (voirTout = false) => apiGet<User[]>("/api/employees", voirTout),
   fetchRoles: (voirTout = false) => apiGet<Role[]>("/api/roles", voirTout),
   fetchParameters: (voirTout = false) => apiGet<SystemParameter[]>("/api/system-parameters", voirTout),
@@ -51,8 +55,13 @@ export const grhApi = {
   fetchAgencies: (voirTout = false) => apiGet<Agency[]>("/api/agencies", voirTout),
   fetchFolders: (voirTout = false) => apiGet<Folder[]>("/api/folders", voirTout),
 
-  uploadDocument: (payload: unknown, voirTout = false) =>
-    apiMutate<Document>("/api/documents", "POST", payload, voirTout),
+  uploadDocument: async (payload: FormData, voirTout = false) => {
+    const res = await api.post("/api/documents/upload", payload, {
+      headers: { ...getAuthHeaders(voirTout), "Content-Type": "multipart/form-data" },
+    });
+    if (!res.data?.success) throw new Error(res.data?.message || "Import impossible");
+    return res.data as { success: boolean; message?: string; data: Document };
+  },
   deleteDocument: (id: string, voirTout = false) =>
     apiMutate(`/api/documents/${id}`, "DELETE", undefined, voirTout),
   restoreDocument: (id: string, voirTout = false) =>
@@ -88,11 +97,39 @@ export const grhApi = {
     apiMutate("/api/audit-voir-tout", "POST", { active }),
 };
 
+/* ── Fichiers originaux : aperçu et téléchargement au format d'origine ── */
+export function hasOriginalFile(doc: any): boolean {
+  return Boolean(doc?.storagePath);
+}
+
+export async function fetchOriginalBlob(doc: any, voirTout = false): Promise<Blob> {
+  const res = await api.get(`/api/documents/${doc.id}/file`, {
+    responseType: "blob",
+    headers: getAuthHeaders(voirTout),
+  });
+  return res.data as Blob;
+}
+
+export async function downloadOriginalFile(doc: any, voirTout = false): Promise<void> {
+  const blob = await fetchOriginalBlob(doc, voirTout);
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = doc.originalFileName || "document";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 export const grhQueryKeys = {
   all: ["grh"] as const,
   me: (voirTout: boolean) => ["grh", "me", voirTout] as const,
   stats: (voirTout: boolean) => ["grh", "stats", voirTout] as const,
   documents: (voirTout: boolean) => ["grh", "documents", voirTout] as const,
+  trashedDocuments: (voirTout: boolean) => ["grh", "trashedDocuments", voirTout] as const,
+  categories: (voirTout: boolean) => ["grh", "categories", voirTout] as const,
+  documentTypes: (voirTout: boolean) => ["grh", "documentTypes", voirTout] as const,
   employees: (voirTout: boolean) => ["grh", "employees", voirTout] as const,
   roles: (voirTout: boolean) => ["grh", "roles", voirTout] as const,
   parameters: (voirTout: boolean) => ["grh", "parameters", voirTout] as const,

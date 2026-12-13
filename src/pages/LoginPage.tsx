@@ -39,7 +39,7 @@ export default function LoginPage() {
   if (token) {
     try {
       const d = jwtDecode<{ exp?: number }>(token);
-      if (d.exp && d.exp * 1000 > Date.now()) return <Navigate to="/dashboard" replace />;
+      if (d.exp && d.exp * 1000 > Date.now()) return <Navigate to="/" replace />;
     } catch {
       /* continue to login */
     }
@@ -126,7 +126,8 @@ export default function LoginPage() {
             <span style={{ color: "#C9A84C" }}>Archives RH</span>
           </h1>
           <p className="text-lg leading-relaxed" style={{ color: "#6B6B7A" }}>
-            Gestion Électronique des Documents RH — Sécurisée, conforme COBAC, multi-agences.
+            <span style={{ color: "#C9A84C" }}>ARHI</span> — Archives RH Intelligent. Coffre-fort
+            documentaire sécurisé, conforme COBAC, multi-agences.
           </p>
           <p
             className="mt-8 text-xs font-['JetBrains_Mono',monospace] tracking-widest uppercase"
@@ -274,9 +275,32 @@ export default function LoginPage() {
               Mot de passe oublié ?
             </button>
 
-            <p className="mt-8 text-center text-[10px] font-['JetBrains_Mono',monospace]" style={{ color: "#6B6B7A" }}>
-              Démo : aime.mbili@afgbank.ga / 123
-            </p>
+            <div className="mt-7 border-t pt-4" style={{ borderColor: "rgba(201,168,76,0.12)" }}>
+              <p className="mb-2 text-center text-[9px] font-['JetBrains_Mono',monospace] uppercase tracking-[0.18em]" style={{ color: "#6B6B7A" }}>
+                Accès de démonstration · mot de passe 123
+              </p>
+              <div className="grid grid-cols-3 gap-1.5">
+                {[
+                  { label: "Super Admin", email: "aime.mbili@afgbank.ga" },
+                  { label: "DRH", email: "jean.mouala@afgbank.ga" },
+                  { label: "RH Manager", email: "marie.claire@afgbank.ga" },
+                ].map((account) => (
+                  <button
+                    key={account.email}
+                    type="button"
+                    onClick={() => {
+                      setEmail(account.email);
+                      setPassword("123");
+                      setError("");
+                    }}
+                    className="rounded-lg border px-1 py-2 text-[10px] font-semibold transition-colors hover:bg-white/5"
+                    style={{ borderColor: "rgba(201,168,76,0.2)", color: "#C9A84C" }}
+                  >
+                    {account.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
       </div>

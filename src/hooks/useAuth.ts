@@ -24,7 +24,7 @@ export function useAuth() {
     localStorage.setItem(GRH_TOKEN_KEY, token);
     localStorage.setItem(GRH_USER_KEY, JSON.stringify({ ...user, expiresAt }));
     await queryClient.invalidateQueries();
-    navigate("/dashboard", { replace: true });
+    navigate("/", { replace: true });
     return user as AuthUser;
   }, [navigate]);
 

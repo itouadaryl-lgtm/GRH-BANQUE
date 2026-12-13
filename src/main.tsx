@@ -2,7 +2,7 @@
 
 import { StrictMode, Suspense, lazy } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "./services/api.client.ts";
 import { Toaster } from "sonner";
@@ -33,7 +33,6 @@ createRoot(document.getElementById("root")!).render(
                 </AuthGuard>
               }
             />
-            <Route path="/" element={<Navigate to="/dashboard" replace />} />
           </Routes>
         </Suspense>
         <Toaster position="top-right" richColors closeButton />

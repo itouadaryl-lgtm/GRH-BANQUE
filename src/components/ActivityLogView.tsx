@@ -96,6 +96,7 @@ export default function ActivityLogView({ logs, employees }: ActivityLogViewProp
                           {log.action === "LOGIN" && "Connexion au portail banque"}
                           {log.action === "CARD_GENERATE" && "Délivrance de Carte Pro"}
                           {log.action === "PERM_DELETE" && "Purge définitive d'archive cryptée"}
+                          {log.action === "SYSTEM" && "Purge du cache système"}
                         </span>
                       </td>
                       <td className="py-4 px-4 text-slate-500 font-semibold truncate max-w-[170px]" title={log.entityLabel}>
