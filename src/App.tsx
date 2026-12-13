@@ -18,6 +18,7 @@ import DocumentTypesView from "./components/DocumentTypesView";
 import WorkflowsView from "./components/WorkflowsView";
 import ChatbotPanel from "./components/ChatbotPanel";
 import ArhiChat from "./components/ArhiChat";
+import AnalyticsView from "./components/AnalyticsView";
 import NotificationsView from "./components/NotificationsView";
 import SecureGabonCard from "./components/SecureGabonCard";
 import AgenciesView from "./components/AgenciesView";
@@ -304,61 +305,11 @@ export default function App() {
           )}
 
           {currentTab === "analytics" && (
-            <div className="space-y-6 animate-slide-up pb-12 text-xs font-semibold">
-              <div className="pb-4 border-b border-slate-150">
-                <p className="text-[#0052CC] text-xs font-mono uppercase tracking-widest mb-1 font-bold">Cabinet de Pilotage</p>
-                <h1 className="text-3xl font-light tracking-tight text-slate-900">Statistiques & Diagnostics <span className="text-slate-300">/</span> <span className="italic font-serif text-[#0052CC] font-bold">Analytics</span></h1>
-                <p className="text-xs text-slate-500 mt-1">Analyse volumétrique et audit des temps de réponse d'indexation automatisée d'AFG Bank Gabon.</p>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm">
-                  <span className="text-[10px] text-slate-400 font-mono uppercase tracking-wider block font-bold mb-1">Efficacité de l'IA (ARHI)</span>
-                  <h3 className="text-2xl font-bold font-sans text-slate-800">98.4%</h3>
-                  <p className="text-slate-500 text-xs mt-1.5 leading-relaxed">Précision de reconnaissance de métadonnées faciale et textuelle sur les fiches 4x4.</p>
-                </div>
-                <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm">
-                  <span className="text-[10px] text-slate-400 font-mono uppercase tracking-wider block font-bold mb-1">Vitesse d'Indexation Mo/s</span>
-                  <h3 className="text-2xl font-bold font-sans text-[#00C853]">0.42 sec</h3>
-                  <p className="text-slate-500 text-xs mt-1.5 leading-relaxed">Temps moyen de déchiffrement, calcul d'empreinte SHA-256 et stockage froid.</p>
-                </div>
-                <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm">
-                  <span className="text-[10px] text-slate-400 font-mono uppercase tracking-wider block font-bold mb-1">Espace Chiffré Consommé</span>
-                  <h3 className="text-2xl font-bold font-sans text-[#0A84FF]">152.8 MB</h3>
-                  <p className="text-slate-500 text-xs mt-1.5 leading-relaxed">De stockage cloud chiffré alloué sur un quota de 10 GB sécuritaires.</p>
-                </div>
-              </div>
-
-              <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm">
-                <h4 className="text-xs font-mono uppercase tracking-wider text-slate-400 font-bold mb-4">Croissance mensuelle d'archivage</h4>
-                <div className="h-44 flex items-end gap-3 pt-6 border-b border-slate-100">
-                  <div className="flex-1 flex flex-col items-center">
-                    <div className="w-full bg-slate-100 rounded-t-lg h-12 hover:bg-[#0052CC] transition-colors" />
-                    <span className="text-[10px] font-mono mt-2 text-slate-400 font-bold">Jan</span>
-                  </div>
-                  <div className="flex-1 flex flex-col items-center">
-                    <div className="w-full bg-slate-150 rounded-t-lg h-20 hover:bg-[#0052CC] transition-colors" />
-                    <span className="text-[10px] font-mono mt-2 text-slate-400 font-bold">Fév</span>
-                  </div>
-                  <div className="flex-1 flex flex-col items-center">
-                    <div className="w-full bg-slate-100 rounded-t-lg h-28 hover:bg-[#0052CC] transition-colors" />
-                    <span className="text-[10px] font-mono mt-2 text-slate-400 font-bold">Mar</span>
-                  </div>
-                  <div className="flex-1 flex flex-col items-center">
-                    <div className="w-full bg-slate-150 rounded-t-lg h-32 hover:bg-[#0052CC] transition-colors" />
-                    <span className="text-[10px] font-mono mt-2 text-slate-400 font-bold">Avr</span>
-                  </div>
-                  <div className="flex-1 flex flex-col items-center">
-                    <div className="w-full bg-slate-100 rounded-t-lg h-40 hover:bg-[#0052CC] transition-colors" />
-                    <span className="text-[10px] font-mono mt-2 text-slate-400 font-bold">Mai</span>
-                  </div>
-                  <div className="flex-1 flex flex-col items-center">
-                    <div className="w-full bg-[#0052CC] rounded-t-lg h-44" />
-                    <span className="text-[10px] font-mono mt-2 text-slate-800 font-bold">Juin (Ext.)</span>
-                  </div>
-                </div>
-              </div>
-            </div>
+            <AnalyticsView
+              documents={documents}
+              employees={employees}
+              accessRequests={accessRequests}
+            />
           )}
 
           {currentTab === "history" && (

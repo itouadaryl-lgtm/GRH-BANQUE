@@ -137,20 +137,27 @@ export default function DashboardView({ currentUser, stats, recentLogs, recentDo
           <div className="flex flex-col sm:flex-row items-center gap-6 justify-center py-4">
             {/* Vector Donut graph for the light theme */}
             <div className="relative w-36 h-36 flex items-center justify-center shrink-0">
-              <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
-                {/* Background track in light slate gray */}
-                <circle cx="50" cy="50" r="40" stroke="#f1f5f9" strokeWidth="12" fill="transparent" />
-                {/* Slice 1: Contracts 35% */}
-                <circle cx="50" cy="50" r="40" stroke="#0052CC" strokeWidth="12" strokeDasharray="251.2" strokeDashoffset="87.9" strokeLinecap="round" fill="transparent" />
-                {/* Slice 2: Pay slips 25% */}
-                <circle cx="50" cy="50" r="40" stroke="#0A84FF" strokeWidth="12" strokeDasharray="251.2" strokeDashoffset="150.7" fill="transparent" transform="rotate(126, 50, 50)" />
-                {/* Slice 3: Certs 15% */}
-                <circle cx="50" cy="50" r="40" stroke="#ffd60a" strokeWidth="12" strokeDasharray="251.2" strokeDashoffset="213.5" fill="transparent" transform="rotate(216, 50, 50)" />
-                {/* Slice 4: Social 15% */}
-                <circle cx="50" cy="50" r="40" stroke="#00C853" strokeWidth="12" strokeDasharray="251.2" strokeDashoffset="213.5" fill="transparent" transform="rotate(270, 50, 50)" />
-              </svg>
-              <div className="absolute flex flex-col items-center justify-center">
-                <span className="text-2xl font-black text-slate-800 leading-none">1 248</span>
+              {(() => {
+                const palette = ["#0052CC", "#0A84FF", "#ffd60a", "#00C853", "#94a3b8"];
+                let cursor = 0;
+                const segments = stats.distribution.map((item, idx) => {
+                  const start = cursor;
+                  cursor += Number(item.percent) || 0;
+                  return `${palette[idx % palette.length]} ${start}% ${cursor}%`;
+                });
+                return (
+                  <div
+                    className="w-full h-full rounded-full"
+                    style={{
+                      background: segments.length
+                        ? `conic-gradient(${segments.join(", ")})`
+                        : "conic-gradient(#f1f5f9 0% 100%)",
+                    }}
+                  />
+                );
+              })()}
+              <div className="absolute inset-[18%] bg-white rounded-full flex flex-col items-center justify-center">
+                <span className="text-2xl font-black text-slate-800 leading-none">{stats.totalDocs}</span>
                 <span className="text-[8px] text-slate-400 font-mono tracking-widest mt-1.5 uppercase font-bold">Pièces GED</span>
               </div>
             </div>

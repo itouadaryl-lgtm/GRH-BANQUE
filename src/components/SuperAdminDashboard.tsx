@@ -15,14 +15,28 @@ interface DashboardProps {
 }
 
 export default function SuperAdminDashboard({ currentUser, employees, documents, agencies }: DashboardProps) {
-  // Mock monthly system utilization chart
-  const uploadStats = [
-    { month: "Jan", uploads: 120, logins: 450, errorRate: 0.1 },
-    { month: "Fév", uploads: 210, logins: 580, errorRate: 0.05 },
-    { month: "Mar", uploads: 180, logins: 610, errorRate: 0.12 },
-    { month: "Avr", uploads: 320, logins: 890, errorRate: 0.02 },
-    { month: "Mai", uploads: 440, logins: 1240, errorRate: 0.04 }
-  ];
+  // Volumes d'indexation réels sur les 5 derniers mois (documents versés).
+  const uploadStats = (() => {
+    const now = new Date();
+    const months: { key: string; month: string; uploads: number }[] = [];
+    for (let i = 4; i >= 0; i -= 1) {
+      const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      months.push({
+        key: `${date.getFullYear()}-${date.getMonth()}`,
+        month: date.toLocaleDateString("fr-FR", { month: "short" }),
+        uploads: 0,
+      });
+    }
+    for (const doc of documents) {
+      const created = new Date(String(doc.uploadDate ?? doc.createdAt ?? ""));
+      if (Number.isNaN(created.getTime())) continue;
+      const bucket = months.find(
+        (item) => item.key === `${created.getFullYear()}-${created.getMonth()}`
+      );
+      if (bucket) bucket.uploads += 1;
+    }
+    return months;
+  })();
 
   return (
     <div className="space-y-6 animate-slide-up pb-12">

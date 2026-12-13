@@ -1,7 +1,18 @@
 import type { Express } from "express";
 import { GoogleGenAI } from "@google/genai";
 import type { Database } from "../store/database.js";
-import { getReqUser } from "../middleware/auth.js";
+import { checkIsVoirTout, getReqUser, requirePermission } from "../middleware/auth.js";
+import {
+  answerArhiQuestion,
+  buildArhiContext,
+  formatArhiContext,
+} from "../services/arhi.context.js";
+
+const ARHI_ROLE = `Tu es ARHI (Archives RH Intelligent), l'assistant virtuel officiel du système AFG BANK Archives RH.
+Tu aides les collaborateurs et les gestionnaires RH à consulter les documents, utiliser l'application et comprendre les procédures de la banque.
+Réponds toujours en Français, de façon polie, professionnelle et concise.
+Appuie chaque réponse sur le contexte réel fourni ci-dessous : ne cite jamais de chiffre, d'employé ou de document qui n'y figure pas.
+Si la question est hors sujet (sans lien avec AFG Bank ou la gestion RH), indique poliment tes compétences.`;
 
 export function registerChatRoutes(app: Express, db: Database): void {
   app.delete("/api/chat/history/:id", (req, res) => {
@@ -15,148 +26,129 @@ export function registerChatRoutes(app: Express, db: Database): void {
     res.status(404).json({ success: false, message: "Message introuvable" });
   });
 
-  app.post("/api/chat/message", async (req, res) => {
+  // Vide la conversation courante de l'utilisateur connecté.
+  app.delete("/api/chat/history", requirePermission(db, "CHATBOT_ACCESS"), (req, res) => {
     const currentUser = getReqUser(req);
-    const { message, sessionId } = req.body;
+    const sessionId = String(req.query.sessionId || "sess-default");
+    const before = db.chatMessages.length;
+    for (let i = db.chatMessages.length - 1; i >= 0; i -= 1) {
+      const msg = db.chatMessages[i];
+      if (msg.userId === currentUser.id && msg.sessionId === sessionId) {
+        db.chatMessages.splice(i, 1);
+      }
+    }
+    if (db.chatMessages.length !== before) db.scheduleSave();
+    res.json({ success: true, data: { sessionId, cleared: before - db.chatMessages.length } });
+  });
 
-    const currentSessionId = sessionId || "sess-default";
+  app.post(
+    "/api/chat/message",
+    requirePermission(db, "CHATBOT_ACCESS"),
+    async (req, res) => {
+      const currentUser = getReqUser(req);
+      const { message, sessionId } = req.body;
 
-    const userMsg = {
-      id: `m-${Date.now()}-usr`,
-      userId: currentUser.id,
-      sessionId: currentSessionId,
-      role: "user",
-      message,
-      sentAt: new Date().toISOString(),
-    };
-    db.chatMessages.push(userMsg);
+      if (typeof message !== "string" || !message.trim()) {
+        return res.status(400).json({ success: false, message: "Message vide." });
+      }
 
-    const history = db.chatMessages.filter(
-      (m) => m.userId === currentUser.id && m.sessionId === currentSessionId
-    );
+      const currentSessionId = sessionId || "sess-default";
+      const context = buildArhiContext(db, currentUser, {
+        scopeAll: checkIsVoirTout(req, currentUser, db),
+      });
 
-    const systemInstructions = `Tu es ARHI (Archives RH Intelligent), l'assistant virtuel officiel du système AFG BANK Archives RH.
-Tu réponds aux collaborateurs et aux gestionnaires RH pour les aider dans la consultation de documents, l'utilisation de l'application et la compréhension des procédures de la banque.
-Informations système utiles pour répondre :
-- Nombre total de documents dans le coffre : 1248 (dont 35% de Contrats, 25% de Bulletins de Paie, 15% d'Attestations, 15% CNSS/CNAS)
-- Nombre de collaborateurs actifs indexés : 320 collaborateurs.
-- Rétention de la Corbeille : 30 jours (la corbeille élimine automatiquement les documents après ce délai).
-- Rôles : SUPER_ADMIN (Aimé Mbili a ce rôle), ADMIN, DRH, RH_MANAGER (Marie Claire), AUDITOR, AGENT_ADMIN, EMPLOYEE, RETIRED.
-Sois toujours poli, professionnel, concis et réponds en Français. Si la question est totalement hors sujet et n'a aucun lien avec AFG Bank ou la gestion RH, indique poliment tes compétences spécifiques.`;
+      const userMsg = {
+        id: `m-${Date.now()}-usr`,
+        userId: currentUser.id,
+        sessionId: currentSessionId,
+        role: "user",
+        message,
+        sentAt: new Date().toISOString(),
+      };
+      db.chatMessages.push(userMsg);
 
-    try {
-      const apiKey = process.env.GEMINI_API_KEY;
+      const history = db.chatMessages.filter(
+        (m) => m.userId === currentUser.id && m.sessionId === currentSessionId
+      );
 
-if (!apiKey || apiKey === "MY_GEMINI_API_KEY" || apiKey.length < 10) {
-        let fallbackReply = `[ARHI - Mode Simulation Clinique] Bonjour ${currentUser.firstName} ! J'ai bien reçu votre demande : "${message}".\n\n`;
-        
-        // Réponses contextuelles pour biométrie/coffres-forts
-        const lowerMsg = message.toLowerCase();
-        if (lowerMsg.includes("biométrique") || lowerMsg.includes("4x4")) {
-          fallbackReply += `**Procédure photo 4x4 biométrique AFG Bank :**\n`;
-          fallbackReply += `1. Rendez-vous sur l'onglet "Employés" puis sélectionnez le collaborateur.\n`;
-          fallbackReply += `2. Cliquez "Importer photo 4x4" - format requis : JPG/PNG, fond clair, pas de lunettes.\n`;
-          fallbackReply += `3. L'image est hashée SHA-256 et liée au dossier RH.\n`;
-          fallbackReply += `4. Génération du badge pro via "Cartes Professionnelles".\n\n`;
-        }
-        if (lowerMsg.includes("coffre") || lowerMsg.includes("archive")) {
-          fallbackReply += `**Localisation des coffres-forts numériques :**\n`;
-          fallbackReply += `• Siège Libreville : armoire 1, rack 4 (données 2026+)\n`;
-          fallbackReply += `• Libreville Centre : armoire 2, rack 2 (documents CNSS)\n`;
-          fallbackReply += `• Owendo : armoire 3, rack 1 (PI/RH)\n`;
-          fallbackReply += `• Port-Gentil : armoire 4, rack 3 (audit externe)\n\n`;
-        }
-        
-        fallbackReply += `Le système d'Archives RH d'AFG BANK comptabilise actuellement **1 248 documents** hautement sécurisés. Pour activer l'IA cloud Gemini, configurez la clé dans .env.local.`;
-
+      const respond = (reply: string) => {
         const aiMsg = {
           id: `m-${Date.now()}-ai`,
           userId: currentUser.id,
           sessionId: currentSessionId,
           role: "model",
-          message: fallbackReply,
+          message: reply,
           sentAt: new Date().toISOString(),
         };
         db.chatMessages.push(aiMsg);
         db.scheduleSave();
-
-        return res.json({
+        res.json({
           success: true,
           data: {
             sessionId: currentSessionId,
-            message: fallbackReply,
+            message: reply,
             history: db.chatMessages.filter(
               (m) => m.userId === currentUser.id && m.sessionId === currentSessionId
             ),
           },
         });
+      };
+
+      const apiKey = process.env.GEMINI_API_KEY;
+      const hasModel = Boolean(apiKey && apiKey !== "MY_GEMINI_API_KEY" && apiKey.length > 10);
+
+      if (!hasModel) {
+        return respond(answerArhiQuestion(context, message));
       }
 
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: {
-          headers: {
-            "User-Agent": "aistudio-build",
+      try {
+        const ai = new GoogleGenAI({
+          apiKey: apiKey as string,
+          httpOptions: { headers: { "User-Agent": "aistudio-build" } },
+        });
+
+        const conversation = history.slice(-10).map((m) => ({
+          role: m.role === "model" ? "model" : "user",
+          parts: [{ text: String(m.message) }],
+        }));
+
+        const response = await ai.models.generateContent({
+          model: "gemini-2.0-flash",
+          contents: conversation,
+          config: {
+            systemInstruction: `${ARHI_ROLE}\n\nContexte réel de la base :\n${formatArhiContext(context)}`,
+            temperature: 0.3,
+            maxOutputTokens: 1000,
           },
-        },
-      });
+        });
 
-      const response = await ai.models.generateContent({
-        model: "gemini-2.0-flash",
-        contents: message,
-        config: {
-          systemInstruction: systemInstructions,
-          temperature: 0.3,
-          maxOutputTokens: 1000,
-        },
-      });
-
-      const reply = response.text || "Désolé, je n'ai pas pu générer de réponse intelligible à cet instant.";
-
-      const aiMsg = {
-        id: `m-${Date.now()}-ai`,
-        userId: currentUser.id,
-        sessionId: currentSessionId,
-        role: "model",
-        message: reply,
-        sentAt: new Date().toISOString(),
-      };
-      db.chatMessages.push(aiMsg);
-      db.scheduleSave();
-
-      res.json({
-        success: true,
-        data: {
-          sessionId: currentSessionId,
-          message: reply,
-          history: db.chatMessages.filter(
-            (m) => m.userId === currentUser.id && m.sessionId === currentSessionId
-          ),
-        },
-      });
-    } catch (error: unknown) {
-      const err = error as { message?: string };
-      console.error("Gemini Assistant Failure:", error);
-      const apiErrorResponse = `Bonjour ! J'ai rencontré un contretemps lors de la discussion cloud avec l'API Gemini : "${err.message || error}". Veuillez verifier vos quotas d'API ou réessayer dans un instant.`;
-      res.json({
-        success: true,
-        data: {
-          sessionId: currentSessionId,
-          message: apiErrorResponse,
-          history: db.chatMessages.filter(
-            (m) => m.userId === currentUser.id && m.sessionId === currentSessionId
-          ),
-        },
-      });
+        const reply =
+          response.text || answerArhiQuestion(context, message);
+        return respond(reply);
+      } catch (error: unknown) {
+        console.error("ARHI model failure:", error);
+        return respond(answerArhiQuestion(context, message));
+      }
     }
-  });
+  );
 
-  app.get("/api/chat/history", (req, res) => {
+  app.get("/api/chat/history", requirePermission(db, "CHATBOT_ACCESS"), (req, res) => {
     const currentUser = getReqUser(req);
     const sessionId = req.query.sessionId || "sess-default";
     const history = db.chatMessages.filter(
       (m) => m.userId === currentUser.id && m.sessionId === sessionId
     );
     res.json({ success: true, data: history });
+  });
+
+  // Contexte réel exposé pour l'interface (badge d'état, widgets).
+  app.get("/api/chat/context", requirePermission(db, "CHATBOT_ACCESS"), (req, res) => {
+    const currentUser = getReqUser(req);
+    res.json({
+      success: true,
+      data: buildArhiContext(db, currentUser, {
+        scopeAll: checkIsVoirTout(req, currentUser, db),
+      }),
+    });
   });
 }

@@ -85,13 +85,24 @@ export function registerAdminRoutes(app: Express, db: Database): void {
     const totalFoldersVal = filteredFolders.length;
     const pendingRequests = filteredRequests.length;
 
-    const distribution = [
-      { name: "Contrats de travail", count: Math.round(totalDocs * 0.35), percent: 35 },
-      { name: "Fiches de paie", count: Math.round(totalDocs * 0.25), percent: 25 },
-      { name: "Attestations", count: Math.round(totalDocs * 0.15), percent: 15 },
-      { name: "Documents CNSS", count: Math.round(totalDocs * 0.15), percent: 15 },
-      { name: "Autres", count: Math.round(totalDocs * 0.1), percent: 10 },
-    ];
+    // Répartition réelle des documents actifs par type indexé.
+    const typeCounts = new Map<string, number>();
+    for (const doc of filteredDocs) {
+      const typeId = String(doc.documentTypeId ?? "");
+      typeCounts.set(typeId, (typeCounts.get(typeId) ?? 0) + 1);
+    }
+    const distribution = Array.from(typeCounts.entries())
+      .map(([typeId, count]) => ({
+        name:
+          String(
+            (db.documentTypes.find((type) => type.id === typeId) as { name?: string } | undefined)
+              ?.name ?? "Non classé"
+          ),
+        count,
+        percent: totalDocs ? Math.round((count / totalDocs) * 100) : 0,
+      }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 5);
 
     res.json({
       success: true,
