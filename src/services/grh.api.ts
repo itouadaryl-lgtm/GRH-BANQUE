@@ -1,4 +1,5 @@
-import { api, apiGet, apiMutate, GRH_TOKEN_KEY } from "../services/api.client";
+import { api, apiGet, apiMutate, getAuthHeaders, GRH_TOKEN_KEY } from "../services/api.client";
+import type { ApiResponse } from "../services/api.client";
 import type { Document, Role, SystemParameter, ActivityLog, ProfessionalCard, User, Agency, AccessRequest, Folder } from "../types";
 
 export interface SessionUser {
@@ -54,8 +55,22 @@ export const grhApi = {
   fetchAgencies: (voirTout = false) => apiGet<Agency[]>("/api/agencies", voirTout),
   fetchFolders: (voirTout = false) => apiGet<Folder[]>("/api/folders", voirTout),
 
-  uploadDocument: (payload: unknown, voirTout = false) =>
-    apiMutate<Document>("/api/documents", "POST", payload, voirTout),
+  uploadDocument: async (payload: unknown, voirTout = false): Promise<ApiResponse<Document>> => {
+    if (payload instanceof FormData) {
+      // fetch laisse le navigateur poser le Content-Type multipart avec sa boundary
+      const res = await fetch("/api/documents/upload", {
+        method: "POST",
+        body: payload,
+        headers: getAuthHeaders(voirTout),
+      });
+      const data = (await res.json()) as ApiResponse<Document>;
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.message || "Échec du téléversement du document.");
+      }
+      return data;
+    }
+    return apiMutate<Document>("/api/documents", "POST", payload, voirTout);
+  },
   deleteDocument: (id: string, voirTout = false) =>
     apiMutate(`/api/documents/${id}`, "DELETE", undefined, voirTout),
   restoreDocument: (id: string, voirTout = false) =>

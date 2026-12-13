@@ -11,6 +11,7 @@ import ExportButton from "./ExportButton";
 import PrintButton from "./PrintButton";
 import DocumentViewer from "./DocumentViewer";
 import RecordCard, { RecordGrid } from "./RecordCard";
+import { getAuthHeaders } from "../services/api.client";
 
 interface DocumentsViewProps {
   currentUser: any;
@@ -232,7 +233,35 @@ export default function DocumentsView({
     printWindow.document.close();
   };
 
+  // Téléchargement du fichier original importé (avec repli sur le certificat PDF)
+  const handleDownloadOriginal = async (docObj: any) => {
+    setIsDownloadingId(docObj.id);
+    const toastId = toast.loading(`Préparation du fichier "${docObj.originalFileName}"...`);
+    try {
+      const res = await fetch(`/api/documents/${docObj.id}/download`, {
+        headers: getAuthHeaders(),
+      });
+      if (!res.ok) throw new Error("Fichier source indisponible");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = docObj.originalFileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      toast.success(`Le fichier "${docObj.originalFileName}" est téléchargé.`, { id: toastId });
+    } catch {
+      toast.dismiss(toastId);
+      await handleDownloadDocPDF(docObj);
+    } finally {
+      setIsDownloadingId(null);
+    }
+  };
+
   // Upload Form states
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [fileName, setFileName] = useState("");
   const [docType, setDocType] = useState("");
   const [employeeId, setEmployeeId] = useState("");
@@ -308,6 +337,7 @@ export default function DocumentsView({
     e.preventDefault();
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
       const file = e.dataTransfer.files[0];
+      setSelectedFile(file);
       setFileName(file.name);
       setFileSize(file.size);
       setFileMime(file.type || "application/pdf");
@@ -317,6 +347,7 @@ export default function DocumentsView({
   const handleFileSelectMock = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
+      setSelectedFile(file);
       setFileName(file.name);
       setFileSize(file.size);
       setFileMime(file.type || "application/pdf");
@@ -325,19 +356,19 @@ export default function DocumentsView({
 
   const handleSubmitUpload = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fileName || !docType) return;
+    if (!selectedFile || !docType) return;
 
     try {
-      await onUpload({
-        originalFileName: fileName,
-        documentTypeId: docType,
-        employeeId: employeeId || currentUser?.id,
-        description,
-        fileSize,
-        mimeType: fileMime
-      });
+      const form = new FormData();
+      form.append("file", selectedFile);
+      form.append("originalFileName", fileName);
+      form.append("documentTypeId", docType);
+      form.append("employeeId", employeeId || currentUser?.id);
+      form.append("description", description);
+      await onUpload(form);
       toast.success("Document archivé avec succès.");
       // Reset settings
+      setSelectedFile(null);
       setFileName("");
       setDocType("");
       setEmployeeId("");
@@ -596,9 +627,9 @@ export default function DocumentsView({
                 { key: "view", label: "Visualiser", icon: Icons.Eye, onClick: () => setViewingDoc(doc), tone: "primary" },
                 {
                   key: "download",
-                  label: "PDF",
+                  label: "Télécharger",
                   icon: Icons.Download,
-                  onClick: () => handleDownloadDocPDF(doc),
+                  onClick: () => handleDownloadOriginal(doc),
                   disabled: isDownloadingId === doc.id,
                 },
                 { key: "print", label: "Imprimer", icon: Icons.Printer, onClick: () => handlePrintDocPDF(doc) },
@@ -764,7 +795,7 @@ export default function DocumentsView({
                 </button>
                 <button
                   type="submit"
-                  disabled={!fileName || !docType}
+                  disabled={!selectedFile || !docType}
                   className="px-6 py-2.5 bg-[#0052CC] hover:bg-[#0066FF] text-white rounded-full font-bold transition-all disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer shadow-sm"
                 >
                   Déposer & Indexer
@@ -818,7 +849,7 @@ export default function DocumentsView({
           categories={categories}
           employees={employees}
           onClose={() => setViewingDoc(null)}
-          onDownload={handleDownloadDocPDF}
+          onDownload={handleDownloadOriginal}
           onPrint={handlePrintDocPDF}
         />
       )}
