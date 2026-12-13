@@ -16,9 +16,18 @@ interface RoleDashboardProps {
   employees: any[];
   documents: any[];
   agencies: any[];
+  activityLogs?: any[];
+  onNavigate?: (tab: string) => void;
 }
 
-export default function RoleDashboard({ currentUser, employees, documents, agencies }: RoleDashboardProps) {
+export default function RoleDashboard({
+  currentUser,
+  employees,
+  documents,
+  agencies,
+  activityLogs = [],
+  onNavigate,
+}: RoleDashboardProps) {
   // Extract role
   const role = currentUser?.roleName || currentUser?.roleId || "CLIENT";
 
@@ -30,6 +39,8 @@ export default function RoleDashboard({ currentUser, employees, documents, agenc
           employees={employees}
           documents={documents}
           agencies={agencies}
+          activityLogs={activityLogs}
+          onNavigate={onNavigate}
         />
       );
 

@@ -687,6 +687,10 @@ export default function DocumentsView({
           currentUser={currentUser}
           onClose={() => setImportOpen(false)}
           onUpload={onUpload}
+          onOpenDocument={(doc: any) => {
+            setImportOpen(false);
+            setPreviewDoc(doc);
+          }}
         />
       )}
     </div>
@@ -1063,12 +1067,14 @@ function ImportModal({
   currentUser,
   onClose,
   onUpload,
+  onOpenDocument,
 }: {
   documentTypes: any[];
   employees: any[];
   currentUser: any;
   onClose: () => void;
   onUpload: (payload: any) => Promise<any> | void;
+  onOpenDocument?: (doc: any) => void;
 }) {
   const [files, setFiles] = useState<File[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -1076,6 +1082,7 @@ function ImportModal({
   const [employeeId, setEmployeeId] = useState(currentUser?.id ?? "");
   const [description, setDescription] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [imported, setImported] = useState<any[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const addFiles = (incoming: FileList | null) => {
@@ -1096,8 +1103,9 @@ function ImportModal({
     }
     setSubmitting(true);
     try {
+      const sealed: any[] = [];
       for (const file of files) {
-        await onUpload({
+        const result: any = await onUpload({
           originalFileName: file.name,
           documentTypeId,
           employeeId,
@@ -1105,15 +1113,107 @@ function ImportModal({
           fileSize: file.size,
           mimeType: file.type || "application/octet-stream",
         });
+        sealed.push(
+          result?.data ?? {
+            id: `local-${file.name}-${file.lastModified}`,
+            originalFileName: file.name,
+            fileSize: file.size,
+            mimeType: file.type || "application/octet-stream",
+            uploadDate: new Date().toISOString(),
+          }
+        );
       }
+      setImported(sealed);
       toast.success(`${files.length} document(s) scellé(s) et indexé(s).`);
-      onClose();
     } catch (error: any) {
       toast.error(error?.message ?? "Import impossible.");
     } finally {
       setSubmitting(false);
     }
   };
+
+  // Confirmation après enregistrement : un bouton « Voir » à côté de chaque
+  // pièce importée, et l'action principale conservée en bas de la modale.
+  if (imported.length > 0) {
+    return (
+      <Modal onClose={onClose} width="max-w-2xl">
+        <div className="flex items-start justify-between">
+          <div>
+            <p className="eyebrow">Versement enregistré</p>
+            <h3 className="font-display mt-1 text-[22px] ink">Archives scellées</h3>
+          </div>
+          <button className="btn-icon" onClick={onClose} aria-label="Fermer">
+            <Icons.X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div
+          className="mt-4 flex items-center gap-3 rounded-2xl border p-4"
+          style={{ background: "rgba(53,199,122,0.08)", borderColor: "rgba(53,199,122,0.3)" }}
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[rgba(53,199,122,0.16)] text-[var(--ok)]">
+            <Icons.CheckCircle2 className="h-5 w-5" />
+          </span>
+          <div>
+            <p className="text-[13px] font-semibold ink">
+              {imported.length} document(s) scellé(s) et indexé(s)
+            </p>
+            <p className="faint mt-0.5 text-[10.5px]">
+              Empreinte SHA-256 calculée · versement tracé dans le journal d'audit COBAC.
+            </p>
+          </div>
+        </div>
+
+        <ul className="mt-4 space-y-2">
+          {imported.map((doc, index) => (
+            <li
+              key={`${doc.id}-${index}`}
+              className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2 hairline"
+              style={{ background: "var(--surface-2)" }}
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <Icons.FileText className="h-3.5 w-3.5 shrink-0 text-[var(--gold)]" />
+                <span className="min-w-0">
+                  <span className="block truncate text-[11.5px] ink">{doc.originalFileName}</span>
+                  <span className="mono faint block text-[9.5px]">
+                    {formatBytes(Number(doc.fileSize) || 0)}
+                  </span>
+                </span>
+              </span>
+              <button
+                className="btn btn-soft btn-sm shrink-0"
+                onClick={() => onOpenDocument?.(doc)}
+                disabled={!onOpenDocument}
+              >
+                <Icons.Eye className="h-3.5 w-3.5" />
+                Voir
+              </button>
+            </li>
+          ))}
+        </ul>
+
+        <div
+          className="sticky bottom-0 mt-5 flex justify-end gap-2 border-t pt-3 hairline"
+          style={{ background: "var(--bg-soft)" }}
+        >
+          <button className="btn btn-soft" onClick={onClose}>
+            Fermer
+          </button>
+          <button
+            className="btn btn-gold"
+            onClick={() => {
+              setImported([]);
+              setFiles([]);
+              setDescription("");
+            }}
+          >
+            <Icons.UploadCloud className="h-4 w-4" />
+            Importer un autre
+          </button>
+        </div>
+      </Modal>
+    );
+  }
 
   return (
     <Modal onClose={onClose} width="max-w-2xl">

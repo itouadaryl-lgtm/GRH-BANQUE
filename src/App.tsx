@@ -17,6 +17,7 @@ import ActivityLogView from "./components/ActivityLogView";
 import DocumentTypesView from "./components/DocumentTypesView";
 import WorkflowsView from "./components/WorkflowsView";
 import ArhiAssistant from "./components/ArhiAssistant";
+import ChatbotFab from "./components/ChatbotFab";
 import SecureGabonCard from "./components/SecureGabonCard";
 import AgenciesView from "./components/AgenciesView";
 import FoldersView from "./components/FoldersView";
@@ -29,6 +30,7 @@ import { useGrhQueries } from "./hooks/useGrhQueries";
 import { useGrhMutations } from "./hooks/useGrhMutations";
 import { useTabRouter } from "./hooks/useTabRouter";
 import { useAuth } from "./hooks/useAuth";
+import { permissionsService } from "./services/permissions.service";
 
 export default function App() {
   const [currentTab, setCurrentTab] = useState("documents");
@@ -248,6 +250,12 @@ export default function App() {
 
   const isPremiumTab = currentTab === "documents" || currentTab === "chatbot";
 
+  const canUseChatbot = permissionsService.hasPermission(
+    currentUser?.roleName || "CLIENT",
+    currentUser?.permissions || [],
+    "CHATBOT_ACCESS"
+  );
+
   return (
     <div className="flex h-screen overflow-hidden bg-[var(--bg)] font-sans">
       {/* 1. Sidebar on the left */}
@@ -289,6 +297,8 @@ export default function App() {
               employees={employees}
               documents={documents}
               agencies={agencies}
+              activityLogs={activityLogs}
+              onNavigate={navigateToTab}
             />
           )}
 
@@ -807,6 +817,11 @@ export default function App() {
           </div>
         </div>
       )}
+
+      <ChatbotFab
+        hidden={currentTab === "chatbot" || !canUseChatbot}
+        onOpen={() => navigateToTab("chatbot")}
+      />
 
       <MobileNavbar
         isOpen={isMobileDrawerOpen}

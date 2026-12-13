@@ -680,17 +680,174 @@ html[data-theme="light"] .chip-gold {
   border-top: 1px solid var(--line);
 }
 
-/* ── Legacy workspace canvas (modules en cours de refonte) ──── */
+/* ── Skin premium des modules historiques ──────────────────────
+   Les modules conservent leur logique et leur balisage : seules les
+   couleurs (surfaces, encres, accents, ombres) sont réalignées sur le
+   design system sombre/or d'ARHI.
+   ─────────────────────────────────────────────────────────────── */
 .legacy-canvas {
-  background: #f6f7fa;
-  color: #11141c;
-  border-radius: 24px;
-  border: 1px solid var(--line);
-  padding: 22px;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-radius: 0;
+  padding: 0;
   min-height: 100%;
 }
+
+/* Surfaces */
+.legacy-canvas .bg-white,
+.legacy-canvas .bg-white\/80,
+.legacy-canvas .bg-white\/90,
+.legacy-canvas .bg-white\/95 {
+  background-color: var(--surface);
+}
+.legacy-canvas .bg-slate-50,
+.legacy-canvas .bg-\[\#F8FAFC\],
+.legacy-canvas .hover\:bg-slate-50:hover,
+.legacy-canvas .hover\:bg-white:hover {
+  background-color: var(--surface-2);
+}
+.legacy-canvas .bg-slate-100,
+.legacy-canvas .bg-slate-150,
+.legacy-canvas .bg-slate-200,
+.legacy-canvas .hover\:bg-slate-100:hover {
+  background-color: var(--surface-3);
+}
+.legacy-canvas .bg-\[\#0052CC\] {
+  background-color: var(--gold);
+  color: #14100a;
+}
+.legacy-canvas .hover\:bg-\[\#0052CC\]:hover {
+  background-color: var(--gold);
+  color: #14100a;
+}
+.legacy-canvas .bg-\[\#0052CC\]\/5 {
+  background-color: rgba(201, 168, 76, 0.06);
+}
+.legacy-canvas .bg-\[\#0052CC\]\/10 {
+  background-color: rgba(201, 168, 76, 0.1);
+}
+.legacy-canvas .bg-\[\#0066FF\],
+.legacy-canvas .hover\:bg-\[\#0066FF\]:hover {
+  background-color: var(--gold-soft);
+  color: #14100a;
+}
+
+/* Encres */
+.legacy-canvas .text-slate-900,
+.legacy-canvas .text-slate-855,
+.legacy-canvas .text-slate-850,
+.legacy-canvas .text-slate-805,
+.legacy-canvas .text-slate-800,
+.legacy-canvas .text-slate-750,
+.legacy-canvas .text-slate-705,
+.legacy-canvas .text-slate-700 {
+  color: var(--ink);
+}
+.legacy-canvas .text-slate-650,
+.legacy-canvas .text-slate-600,
+.legacy-canvas .text-slate-550 {
+  color: var(--ink-soft);
+}
+.legacy-canvas .text-slate-500,
+.legacy-canvas .text-slate-450,
+.legacy-canvas .text-slate-405,
+.legacy-canvas .text-slate-400,
+.legacy-canvas .text-\[\#64748B\],
+.legacy-canvas .text-\[\#71717a\] {
+  color: var(--muted);
+}
+.legacy-canvas .text-slate-350,
+.legacy-canvas .text-slate-300 {
+  color: var(--faint);
+}
+.legacy-canvas .text-\[\#0052CC\] {
+  color: var(--gold);
+}
+.legacy-canvas .hover\:text-\[\#0052CC\]:hover {
+  color: var(--gold-soft);
+}
+
+/* Bordures */
+.legacy-canvas .border-slate-50,
+.legacy-canvas .border-slate-100,
+.legacy-canvas .border-slate-150,
+.legacy-canvas .border-slate-200,
+.legacy-canvas .border-slate-205,
+.legacy-canvas .border-slate-200\/50,
+.legacy-canvas .border-slate-200\/60 {
+  border-color: var(--line);
+}
+.legacy-canvas .border-slate-300 {
+  border-color: var(--line-strong);
+}
+.legacy-canvas .border-\[\#0052CC\],
+.legacy-canvas .border-\[\#0052CC\]\/15 {
+  border-color: var(--gold-line);
+}
+/* Bordure sans couleur explicite : filet discret plutôt que currentColor */
+.legacy-canvas [class~="border"]:not([class*="border-slate"]):not([class*="border-emerald"]):not([class*="border-amber"]):not([class*="border-red"]):not([class*="border-rose"]):not([class*="border-indigo"]):not([class*="border-white"]):not([class*="border-transparent"]):not([class*="border-["]) {
+  border-color: var(--line);
+}
+
+/* Ombres */
+.legacy-canvas .shadow-sm,
+.legacy-canvas .shadow,
+.legacy-canvas .shadow-md,
+.legacy-canvas .shadow-lg,
+.legacy-canvas .shadow-xl,
+.legacy-canvas .shadow-2xl,
+.legacy-canvas [class*="shadow-["] {
+  box-shadow: var(--shadow-soft);
+}
+
+/* Formulaires */
 .legacy-canvas input,
 .legacy-canvas textarea,
 .legacy-canvas select {
-  color: #11141c;
+  color: var(--ink);
+}
+.legacy-canvas input::placeholder,
+.legacy-canvas textarea::placeholder {
+  color: var(--faint);
+}
+.legacy-canvas select option {
+  background: var(--bg-soft);
+  color: var(--ink);
+}
+.legacy-canvas .focus\:bg-white:focus {
+  background-color: var(--bg-soft);
+}
+.legacy-canvas .focus\:border-\[\#0052CC\]:focus {
+  border-color: var(--gold-line);
+}
+.legacy-canvas .focus\:ring-\[\#0052CC\]:focus,
+.legacy-canvas .focus\:ring-indigo-500:focus {
+  --tw-ring-color: rgba(201, 168, 76, 0.4);
+}
+.legacy-canvas .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--line);
+}
+
+/* Graphiques recharts */
+.legacy-canvas .recharts-cartesian-grid line {
+  stroke: var(--line);
+}
+.legacy-canvas .recharts-cartesian-axis-line,
+.legacy-canvas .recharts-cartesian-axis-tick-line {
+  stroke: var(--line);
+}
+.legacy-canvas .recharts-text {
+  fill: var(--muted);
+}
+.legacy-canvas .recharts-default-tooltip {
+  background-color: var(--bg-soft) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 12px;
+}
+.legacy-canvas .recharts-tooltip-label {
+  color: var(--ink) !important;
+}
+.legacy-canvas .recharts-tooltip-item {
+  color: var(--ink-soft) !important;
 }

@@ -2,8 +2,40 @@ import type { Express } from "express";
 import type { Database } from "../store/database.js";
 import { addAuditLog } from "../services/audit.service.js";
 import { checkIsVoirTout, getReqUser } from "../middleware/auth.js";
+import { apiCache } from "../services/cache.service.js";
 
 export function registerAdminRoutes(app: Express, db: Database): void {
+  // ─── Purge du cache de connexions (conseil sécurité Cabinet DG) ──────────
+  app.post("/api/admin/purge-cache", (req, res) => {
+    const currentUser = getReqUser(req);
+    const roleObj = db.roles.find((r) => r.id === currentUser.roleId);
+
+    if (roleObj?.name !== "SUPER_ADMIN" && roleObj?.name !== "DRH") {
+      return res.status(403).json({
+        success: false,
+        message: "Action réservée au Cabinet DG : purge du cache interdite pour ce profil.",
+      });
+    }
+
+    const purged = apiCache.keys().length;
+    apiCache.flushAll();
+
+    addAuditLog(
+      db,
+      currentUser.id,
+      "SYSTEM",
+      "Sécurité",
+      "Purge du cache de connexions LDAP (agence des mines)",
+      req.ip || "127.0.0.1"
+    );
+
+    res.json({
+      success: true,
+      message: `Cache de connexions purgé (${purged} entrée(s) invalidée(s)). Journalisé dans l'audit.`,
+      data: { purged },
+    });
+  });
+
   app.post("/api/audit-voir-tout", (req, res) => {
     const currentUser = getReqUser(req);
     const roleObj = db.roles.find((r) => r.id === currentUser.roleId);
