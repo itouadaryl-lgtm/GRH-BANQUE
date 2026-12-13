@@ -1,18 +1,7 @@
 import type { Express } from "express";
-import { GoogleGenAI } from "@google/genai";
 import type { Database } from "../store/database.js";
 import { checkIsVoirTout, getReqUser, requirePermission } from "../middleware/auth.js";
-import {
-  answerArhiQuestion,
-  buildArhiContext,
-  formatArhiContext,
-} from "../services/arhi.context.js";
-
-const ARHI_ROLE = `Tu es ARHI (Archives RH Intelligent), l'assistant virtuel officiel du système AFG BANK Archives RH.
-Tu aides les collaborateurs et les gestionnaires RH à consulter les documents, utiliser l'application et comprendre les procédures de la banque.
-Réponds toujours en Français, de façon polie, professionnelle et concise.
-Appuie chaque réponse sur le contexte réel fourni ci-dessous : ne cite jamais de chiffre, d'employé ou de document qui n'y figure pas.
-Si la question est hors sujet (sans lien avec AFG Bank ou la gestion RH), indique poliment tes compétences.`;
+import { answerArhiQuestion, buildArhiContext } from "../services/arhi.context.js";
 
 export function registerChatRoutes(app: Express, db: Database): void {
   app.delete("/api/chat/history/:id", (req, res) => {
@@ -67,10 +56,6 @@ export function registerChatRoutes(app: Express, db: Database): void {
       };
       db.chatMessages.push(userMsg);
 
-      const history = db.chatMessages.filter(
-        (m) => m.userId === currentUser.id && m.sessionId === currentSessionId
-      );
-
       const respond = (reply: string) => {
         const aiMsg = {
           id: `m-${Date.now()}-ai`,
@@ -94,41 +79,9 @@ export function registerChatRoutes(app: Express, db: Database): void {
         });
       };
 
-      const apiKey = process.env.GEMINI_API_KEY;
-      const hasModel = Boolean(apiKey && apiKey !== "MY_GEMINI_API_KEY" && apiKey.length > 10);
-
-      if (!hasModel) {
-        return respond(answerArhiQuestion(context, message));
-      }
-
-      try {
-        const ai = new GoogleGenAI({
-          apiKey: apiKey as string,
-          httpOptions: { headers: { "User-Agent": "aistudio-build" } },
-        });
-
-        const conversation = history.slice(-10).map((m) => ({
-          role: m.role === "model" ? "model" : "user",
-          parts: [{ text: String(m.message) }],
-        }));
-
-        const response = await ai.models.generateContent({
-          model: "gemini-2.0-flash",
-          contents: conversation,
-          config: {
-            systemInstruction: `${ARHI_ROLE}\n\nContexte réel de la base :\n${formatArhiContext(context)}`,
-            temperature: 0.3,
-            maxOutputTokens: 1000,
-          },
-        });
-
-        const reply =
-          response.text || answerArhiQuestion(context, message);
-        return respond(reply);
-      } catch (error: unknown) {
-        console.error("ARHI model failure:", error);
-        return respond(answerArhiQuestion(context, message));
-      }
+      // ARHI répond directement depuis le moteur interne et les données de l'application :
+      // aucune clé de fournisseur IA externe (Gemini) n'est requise.
+      return respond(answerArhiQuestion(context, message));
     }
   );
 

@@ -565,15 +565,15 @@ export default function App() {
                 </div>
 
                 <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm space-y-4">
-                  <h4 className="text-xs font-mono tracking-wider text-slate-400 font-bold uppercase mb-2">Variables d'Intégrité d'API IA</h4>
+                  <h4 className="text-xs font-mono tracking-wider text-slate-400 font-bold uppercase mb-2">Moteur de l'Assistant ARHI</h4>
                   <div className="space-y-2 text-slate-650">
                     <div className="flex justify-between">
-                      <span>GEMINI_API_KEY :</span>
-                      <span className="text-[#00C853] font-bold font-sans">CONFIGURÉ</span>
+                      <span>Fournisseur IA externe :</span>
+                      <span className="text-slate-800 font-bold font-sans">AUCUN</span>
                     </div>
                     <div className="flex justify-between">
-                      <span>Modèle par défaut :</span>
-                      <span className="font-mono text-slate-800 font-bold">gemini-2.5-pro (PROD)</span>
+                      <span>Moteur de réponse :</span>
+                      <span className="font-mono text-slate-800 font-bold">ARHI Engine (interne)</span>
                     </div>
                     <div className="flex justify-between">
                       <span>Authentification d'accréditations :</span>

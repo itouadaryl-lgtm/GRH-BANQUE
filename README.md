@@ -1,6 +1,6 @@
 # GRH BANQUE — GED RH AFG Bank Gabon
 
-Application de **Gestion Électronique de Documents (GED) RH** pour **AFG Bank Gabon** : archivage documentaire bancaire, gestion multi-agences, workflows d'accès inter-agences, audit COBAC, cartes professionnelles gabonaises et assistant IA **ARHI** (Gemini).
+Application de **Gestion Électronique de Documents (GED) RH** pour **AFG Bank Gabon** : archivage documentaire bancaire, gestion multi-agences, workflows d'accès inter-agences, audit COBAC, cartes professionnelles gabonaises et assistant IA **ARHI** (moteur interne, sans clé de fournisseur externe).
 
 ## Contexte métier
 
@@ -12,7 +12,7 @@ Application de **Gestion Électronique de Documents (GED) RH** pour **AFG Bank G
 | **Workflows** | Demandes d'accès inter-agences, congés, recrutement |
 | **Conformité** | Journal d'audit COBAC, empreintes SHA-256, mode supervision « Voir tout » |
 | **Cartes pro** | Badges gabonais avec MRZ, export PDF/PNG |
-| **ARHI** | Chatbot IA (Gemini) pour l'assistance RH réglementaire |
+| **ARHI** | Chatbot IA (moteur interne) pour l'assistance RH réglementaire |
 
 ## Architecture
 
@@ -45,7 +45,6 @@ Variables d'environnement (`.env.local`) :
 
 | Variable | Description |
 |----------|-------------|
-| `GEMINI_API_KEY` | Clé API Google Gemini pour ARHI |
 | `JWT_SECRET` | Secret de signature JWT (production obligatoire) |
 | `DATA_DIR` | Répertoire du fichier JSON (défaut : `./data`) |
 | `POSTGRES_ENABLED` | `true` pour activer la persistance PostgreSQL |

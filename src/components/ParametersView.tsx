@@ -323,7 +323,7 @@ export default function ParametersView({ parameters, onSaveParameter }: Paramete
                 <Icons.Sparkles className="w-4 h-4 text-[#0A84FF]" />
                 <div>
                   <span className="font-bold text-slate-800 block leading-none">IA Chatbot ARHI</span>
-                  <span className="text-[9px] text-slate-400 font-bold">Gemini Pro Agent</span>
+                  <span className="text-[9px] text-slate-400 font-bold">ARHI Engine (Base44)</span>
                 </div>
               </div>
               <div className="flex items-center gap-1.5 px-2.5 py-1 bg-blue-50 text-[#0A84FF] border border-blue-100 text-[10px] font-bold rounded-lg leading-none font-sans">
