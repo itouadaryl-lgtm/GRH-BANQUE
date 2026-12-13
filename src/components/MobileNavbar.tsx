@@ -1,8 +1,6 @@
 /**
- * @license
- * SPDX-License-Identifier: Apache-2.0
+ * MobileNavbar.tsx — Tiroir de navigation mobile ARHI.
  */
-
 import React from "react";
 import * as Icons from "lucide-react";
 import { permissionsService } from "../services/permissions.service";
@@ -14,6 +12,7 @@ interface MobileNavbarProps {
   setCurrentTab: (tab: string) => void;
   currentUser: any;
   pendingRequestsCount: number;
+  onLogout?: () => void;
 }
 
 export default function MobileNavbar({
@@ -22,7 +21,8 @@ export default function MobileNavbar({
   currentTab,
   setCurrentTab,
   currentUser,
-  pendingRequestsCount
+  pendingRequestsCount,
+  onLogout,
 }: MobileNavbarProps) {
   if (!isOpen) return null;
 
@@ -30,71 +30,65 @@ export default function MobileNavbar({
   const userPerms = currentUser?.permissions || [];
 
   const items = [
-    { id: "dashboard", label: "Tableau de Bord", icon: "LayoutDashboard" },
-    { id: "analytics", label: "Données & Analytics", icon: "BarChart3", requiredPermission: "DOCUMENT_READ" },
-    { id: "documents", label: "Fichiers & Documents", icon: "Files", requiredPermission: "DOCUMENT_READ" },
+    { id: "dashboard", label: "Tableau de bord", icon: "LayoutDashboard" },
+    { id: "chatbot", label: "Assistant ARHI", icon: "Sparkles", requiredPermission: "CHATBOT_ACCESS" },
+    { id: "documents", label: "Documents", icon: "Files", requiredPermission: "DOCUMENT_READ" },
     { id: "folders", label: "Dossiers RH", icon: "FolderClosed", requiredPermission: "DOCUMENT_READ" },
-    { id: "employees", label: "Registre Employés", icon: "Users", requiredPermission: "EMPLOYEE_READ" },
-    { id: "professional-cards", label: "Cartes Professionnelles", icon: "IdCard", requiredPermission: "CARD_GENERATE" },
-    { id: "agencies", label: "Réseau Agences", icon: "Building2", requiredPermission: "AGENCY_VIEW" },
-    { id: "roles", label: "Rôles d'Accès", icon: "Shield", requiredPermission: "ROLE_ASSIGN" },
-    { id: "permissions", label: "Matrice Permissions", icon: "LockKeyhole", requiredPermission: "ROLE_ASSIGN" },
-    { id: "chatbot", label: "Assistant ARHI IA", icon: "Sparkles", glow: true, requiredPermission: "CHATBOT_ACCESS" }
+    { id: "trash", label: "Corbeille", icon: "Trash2", requiredPermission: "DOCUMENT_DELETE" },
+    { id: "employees", label: "Collaborateurs", icon: "Users", requiredPermission: "EMPLOYEE_READ" },
+    { id: "professional-cards", label: "Cartes professionnelles", icon: "IdCard", requiredPermission: "CARD_GENERATE" },
+    { id: "agencies", label: "Réseau d'agences", icon: "Building2", requiredPermission: "AGENCY_VIEW" },
+    { id: "workflow", label: "Demandes d'accès", icon: "Route", requiredPermission: "CHATBOT_ACCESS", badge: pendingRequestsCount || undefined },
+    { id: "activity-logs", label: "Journal d'audit", icon: "ScrollText", requiredPermission: "ROLE_ASSIGN" },
+    { id: "roles", label: "Rôles", icon: "Shield", requiredPermission: "ROLE_ASSIGN" },
+    { id: "parameters", label: "Paramètres", icon: "Settings2", requiredPermission: "ROLE_ASSIGN" },
   ];
 
-  // Filter items matching active roles and permissions list
-  const filteredItems = items.filter(item => {
-    if (item.requiredPermission) {
-      return permissionsService.hasPermission(userRole, userPerms, item.requiredPermission);
-    }
-    return true;
-  });
+  const filteredItems = items.filter((item) =>
+    item.requiredPermission
+      ? permissionsService.hasPermission(userRole, userPerms, item.requiredPermission)
+      : true
+  );
 
   return (
     <div className="fixed inset-0 z-50 lg:hidden">
-      {/* Backdrop */}
-      <div 
-        className="absolute inset-0 bg-slate-950/50 backdrop-blur-sm cursor-pointer"
-        onClick={onClose}
-      />
+      <div className="absolute inset-0" style={{ background: "var(--scrim)" }} onClick={onClose} />
 
-      {/* Slide out panel */}
-      <div className="absolute top-0 left-0 bottom-0 w-80 bg-slate-900 text-white shadow-2xl flex flex-col p-6 animate-slide-up bg-gradient-to-b from-slate-900 to-slate-955">
-        
-        {/* Header mobile */}
-        <div className="flex justify-between items-center pb-5 border-b border-white/10 mb-5">
+      <div
+        className="anim-pop absolute inset-y-0 left-0 flex w-[282px] flex-col border-r hairline"
+        style={{ background: "var(--bg-soft)" }}
+      >
+        <div className="flex items-center justify-between border-b px-4 py-4 hairline">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 bg-[#0052CC] rounded-lg flex items-center justify-center">
-              <Icons.ShieldCheck className="w-5 h-5 text-white" />
-            </div>
+            <span
+              className="flex h-8 w-8 items-center justify-center rounded-lg border"
+              style={{ borderColor: "var(--gold-line)", background: "rgba(201,168,76,0.12)" }}
+            >
+              <span className="font-display text-[15px] leading-none text-[var(--gold)]">A</span>
+            </span>
             <div>
-              <p className="font-extrabold text-xs tracking-wider uppercase">AFG Bank Mobile</p>
-              <p className="text-[8px] text-emerald-400 font-mono">PORTAIL DE SECURITE</p>
+              <p className="text-[11.5px] font-semibold tracking-[0.14em] ink">ARHI</p>
+              <p className="faint text-[8.5px] tracking-[0.16em]">AFG BANK GABON</p>
             </div>
           </div>
-
-          <button onClick={onClose} className="p-2 text-white/60 hover:text-white hover:bg-white/10 rounded-xl transition-all">
-            <Icons.X className="w-5 h-5" />
+          <button onClick={onClose} className="btn-icon" aria-label="Fermer le menu">
+            <Icons.X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* User compact indicator */}
         {currentUser && (
-          <div className="mb-6 p-3 bg-white/5 rounded-2xl flex items-center gap-3">
-            <img src={currentUser.photoUrl} alt="" className="w-9 h-9 rounded-xl object-cover border border-white/20" />
-            <div className="truncate">
-              <h4 className="font-bold text-xs leading-none">{currentUser.fullName}</h4>
-              <p className="text-[9px] text-[#0052CC] font-bold font-mono mt-0.5 uppercase tracking-wider">{currentUser.roleName || currentUser.roleId}</p>
-            </div>
+          <div className="border-b px-4 py-3 hairline">
+            <p className="truncate text-[12px] font-medium ink">{currentUser.fullName}</p>
+            <p className="mono faint text-[9px] tracking-wide">
+              {userRole} · {currentUser.matricule ?? "—"}
+            </p>
           </div>
         )}
 
-        {/* Scrollable links */}
-        <div className="flex-1 overflow-y-auto space-y-1">
+        <div className="min-h-0 flex-1 overflow-y-auto scroll-thin px-2 py-2">
           {filteredItems.map((item) => {
-            const IconComp = (Icons as any)[item.icon] || Icons.File;
-            const isSelected = currentTab === item.id;
-
+            const Icon = (Icons as any)[item.icon] ?? Icons.Circle;
+            const active = currentTab === item.id;
             return (
               <button
                 key={item.id}
@@ -102,26 +96,35 @@ export default function MobileNavbar({
                   setCurrentTab(item.id);
                   onClose();
                 }}
-                className={`w-full flex items-center gap-3.5 px-4 py-3 rounded-xl text-xs font-bold transition-all ${
-                  isSelected
-                    ? "bg-[#0052CC] text-white font-bold shadow-lg"
-                    : "text-white/70 hover:text-white hover:bg-white/5"
-                }`}
+                data-active={active}
+                className="nav-item"
               >
-                <IconComp className="w-4 h-4 shrink-0" />
-                <span className="flex-1 text-left">{item.label}</span>
-                {item.id === "chatbot" && (
-                  <span className="h-2 w-2 bg-emerald-400 rounded-full animate-pulse" />
+                <Icon className="nav-icon h-3.5 w-3.5 shrink-0" />
+                <span className="flex-1 truncate">{item.label}</span>
+                {item.badge && (
+                  <span className="mono rounded-full bg-[var(--gold)] px-1.5 py-0.5 text-[9px] font-bold text-[#14100a]">
+                    {item.badge}
+                  </span>
                 )}
               </button>
             );
           })}
         </div>
 
-        <div className="pt-4 border-t border-white/10 mt-4 text-center">
-          <p className="text-[9px] text-white/30 font-mono">AFG MOBILE PRO v4.4 · TOUS DROITS RESERVES</p>
-        </div>
-
+        {onLogout && (
+          <div className="border-t p-3 hairline">
+            <button
+              onClick={() => {
+                onClose();
+                onLogout();
+              }}
+              className="btn btn-soft w-full !text-[var(--danger)]"
+            >
+              <Icons.LogOut className="h-3.5 w-3.5" />
+              Se déconnecter
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

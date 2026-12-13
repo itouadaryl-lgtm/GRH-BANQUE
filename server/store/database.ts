@@ -85,27 +85,28 @@ export class Database {
   }
 
   resetDynamicData(currentUserId: string): void {
-    this.folders = [];
-    this.documents = [];
-    this.accessRequests = [];
-    this.activityLogs = [];
-    this.professionalCards = [];
-    this.chatMessages = [
-      {
-        id: "m-reset-" + Date.now(),
-        userId: currentUserId,
-        sessionId: "sess-default",
-        role: "model",
-        message:
-          "Bonjour ! Je suis ARHI (Archives RH Intelligent), votre conseiller IA AFG BANK. Toutes les données d'archives ont été réinitialisées à zéro. Comment puis-je vous aider aujourd'hui ?",
-        sentAt: new Date().toISOString(),
-      },
-    ];
-    this.leaveRequests = [];
-    this.recruitmentJobs = [];
-    this.recruitmentApplications = [];
-    this.financeTransactions = [];
-    this.userNotifications = [];
+    // Les tableaux sont partagés avec le store : on les vide en place pour que la
+    // persistance (JSON + PostgreSQL) reflète bien la réinitialisation.
+    this.folders.length = 0;
+    this.documents.length = 0;
+    this.accessRequests.length = 0;
+    this.activityLogs.length = 0;
+    this.professionalCards.length = 0;
+    this.chatMessages.length = 0;
+    this.chatMessages.push({
+      id: "m-reset-" + Date.now(),
+      userId: currentUserId,
+      sessionId: "sess-default",
+      role: "model",
+      message:
+        "Bonjour ! Je suis ARHI (Archives RH Intelligent), votre copilote documentaire AFG BANK. Toutes les données d'archives ont été réinitialisées. Comment puis-je vous aider aujourd'hui ?",
+      sentAt: new Date().toISOString(),
+    });
+    this.leaveRequests.length = 0;
+    this.recruitmentJobs.length = 0;
+    this.recruitmentApplications.length = 0;
+    this.financeTransactions.length = 0;
+    this.userNotifications.length = 0;
     this.scheduleSave();
   }
 

@@ -83,9 +83,9 @@ export default function DocumentViewer({
 
           {/* DOCUMENT VISUAL GRAPHIC */}
           <div className="w-full max-w-sm bg-[#0E1017] border border-white/5 rounded-2xl p-6 flex flex-col items-center shadow-lg relative overflow-hidden">
-            <div className="absolute -right-16 -top-16 w-32 h-32 bg-[#0052CC]/5 rounded-full blur-xl" />
+            <div className="absolute -right-16 -top-16 w-32 h-32 bg-[#C9A84C]/5 rounded-full blur-xl" />
             
-            <div className="w-16 h-16 bg-[#0052CC]/10 text-[#0052CC] rounded-2xl flex items-center justify-center mb-4">
+            <div className="w-16 h-16 bg-[#C9A84C]/10 text-[#C9A84C] rounded-2xl flex items-center justify-center mb-4">
               <FileText className="w-8 h-8" />
             </div>
 
@@ -221,8 +221,8 @@ export default function DocumentViewer({
               onClick={() => onDownload(doc)}
               className="
                 w-full flex items-center justify-center gap-2 px-4 py-2.5
-                bg-[#0052CC] hover:bg-[#0066FF] active:bg-[#0047B3]
-                text-white text-[11px] font-bold rounded-full transition-all duration-150 cursor-pointer
+                bg-[#C9A84C] hover:bg-[#D9BD6A] active:bg-[#B6953D]
+                text-[#14100a] text-[11px] font-bold rounded-full transition-all duration-150 cursor-pointer
               "
             >
               <Download className="w-3.5 h-3.5" />

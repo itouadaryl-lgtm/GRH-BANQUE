@@ -16,7 +16,7 @@ import ParametersView from "./components/ParametersView";
 import ActivityLogView from "./components/ActivityLogView";
 import DocumentTypesView from "./components/DocumentTypesView";
 import WorkflowsView from "./components/WorkflowsView";
-import ChatbotPanel from "./components/ChatbotPanel";
+import ArhiAssistant from "./components/ArhiAssistant";
 import SecureGabonCard from "./components/SecureGabonCard";
 import AgenciesView from "./components/AgenciesView";
 import FoldersView from "./components/FoldersView";
@@ -31,7 +31,7 @@ import { useTabRouter } from "./hooks/useTabRouter";
 import { useAuth } from "./hooks/useAuth";
 
 export default function App() {
-  const [currentTab, setCurrentTab] = useState("dashboard");
+  const [currentTab, setCurrentTab] = useState("documents");
   const { navigateToTab } = useTabRouter(currentTab, setCurrentTab);
   const { logout: authLogout } = useAuth();
   const [voirToutActive, setVoirToutActive] = useState<boolean>(false);
@@ -40,6 +40,9 @@ export default function App() {
   const {
     currentUser,
     documents,
+    trashedDocuments,
+    categories,
+    documentTypes,
     employees,
     roles,
     parameters,
@@ -204,9 +207,15 @@ export default function App() {
 
   if (isLoading) {
     return (
-      <div className="h-screen w-screen bg-slate-900 flex items-center justify-center text-white text-xs font-semibold gap-3 font-sans">
-        <Icons.Loader2 className="w-6 h-6 text-blue-500 animate-spin" />
-        <span>Veuillez patienter pendant l&apos;initialisation d&apos;AFG BANK Archives...</span>
+      <div className="flex h-screen w-screen flex-col items-center justify-center gap-4 bg-[var(--bg)]">
+        <div
+          className="relative flex h-12 w-12 items-center justify-center rounded-2xl border"
+          style={{ borderColor: "var(--gold-line)", background: "rgba(201,168,76,0.1)" }}
+        >
+          <span className="font-display text-[20px] leading-none text-[var(--gold)]">A</span>
+          <span className="absolute inset-0 animate-ping rounded-2xl border border-[var(--gold-line)]" />
+        </div>
+        <p className="eyebrow">Initialisation du coffre-fort ARHI</p>
       </div>
     );
   }
@@ -237,8 +246,10 @@ export default function App() {
     { id: "req-3", document: "Fiche_paie_Mai_2024.pdf", requester: "Marie Claire", reason: "Analyse administrative spontanée", date: "24/05/2026", status: "Rejeté" }
   ];
 
+  const isPremiumTab = currentTab === "documents" || currentTab === "chatbot";
+
   return (
-    <div className="flex h-screen bg-slate-50 overflow-hidden font-sans">
+    <div className="flex h-screen overflow-hidden bg-[var(--bg)] font-sans">
       {/* 1. Sidebar on the left */}
       <div className="hidden lg:flex shrink-0 h-screen">
         <Sidebar
@@ -268,8 +279,10 @@ export default function App() {
         />
 
         {/* Dynamic view dispatcher wrapper */}
-        <main className="flex-1 overflow-y-auto p-6 bg-[#F8FAFC]">
-          
+        <main className="flex-1 overflow-y-auto">
+          <div className={isPremiumTab ? "px-4 py-5 lg:px-7 lg:py-6" : "p-3 lg:p-5"}>
+          <div className={isPremiumTab ? "" : "legacy-canvas"}>
+
           {currentTab === "dashboard" && (
             <RoleDashboard
               currentUser={currentUser}
@@ -284,11 +297,14 @@ export default function App() {
               <DocumentsView
                 currentUser={currentUser}
                 documents={documents}
-                categories={activeCategories}
-                documentTypes={docTypesList.map(dt => ({ id: dt.id, name: dt.name, categoryId: dt.category === "Contrats" ? "cat-contrats" : dt.category === "Fiches de paie" ? "cat-paie" : "cat-attestations" }))}
+                trashedDocuments={trashedDocuments}
+                categories={categories}
+                documentTypes={documentTypes}
                 employees={employees}
+                agencies={agencies}
                 onUpload={handleUploadDocument}
                 onDelete={handleDeleteDocument}
+                onRestore={handleRestoreDocument}
                 selectedEmployeeIdForFilter={selectedEmployeeIdForFilter}
                 onSelectEmployeeIdForFilter={setSelectedEmployeeIdForFilter}
               />
@@ -536,42 +552,13 @@ export default function App() {
 
           {currentTab === "chatbot" && (
             <SecurityGate permission="CHATBOT_ACCESS" currentUser={currentUser}>
-              <div className="space-y-6 animate-slide-up pb-12 text-xs font-semibold h-[70vh] flex flex-col justify-between">
-                <div className="pb-4 border-b border-slate-150 shrink-0">
-                  <p className="text-[#0052CC] text-xs font-mono uppercase tracking-widest mb-1 font-bold">Assistant IA Bancaire</p>
-                  <h1 className="text-3xl font-light tracking-tight text-slate-900">Arhi Intelligent Advisor <span className="text-slate-300">/</span> <span className="italic font-serif text-[#0052CC] font-bold">ARHI Full</span></h1>
-                  <p className="text-xs text-slate-500 mt-1">Interagissez avec le LLM Gemini connecté aux bases de données RH d'AFG Bank Gabon en grand écran.</p>
-                </div>
-
-                {/* Direct Embed of the Chatbot Panel */}
-                <div className="flex-1 bg-white border border-slate-100 rounded-3xl overflow-hidden shadow-sm flex flex-col">
-                  <div className="bg-slate-50 px-6 py-4 border-b border-slate-100 flex items-center gap-2">
-                    <div className="w-2.5 h-2.5 bg-[#0052CC] rounded-full animate-ping" />
-                    <span className="font-bold text-slate-800">Session ARHI Active - Gemini 2.4-Pro</span>
-                  </div>
-                  <div className="flex-1 p-6 overflow-y-auto bg-[#F8FAFC]/55">
-                    <div className="flex gap-4 items-start">
-                      <div className="p-2.5 bg-[#0052CC]/10 text-[#0052CC] border border-[#0052CC]/15 rounded-xl">
-                        <Icons.Sparkles className="w-5 h-5 text-[#0052CC]" />
-                      </div>
-                      <div className="bg-white p-4.5 rounded-2xl border border-slate-100 max-w-xl text-slate-700 leading-relaxed font-semibold">
-                        Bonjour, {currentUser?.fullName}. Je suis **ARHI**, l'agent expert conçu pour piloter les archives de la Banque AFG Gabon. Je peux vous aider à formuler des procédures de recrutement complexes, synthétiser des statuts réglementaires, rechercher des matricules d'agence ou concevoir des gabarits d'indexation. Quelle est votre requête opérationnelle ?
-                      </div>
-                    </div>
-                  </div>
-                  <div className="p-4 bg-slate-50 border-t border-slate-100 flex gap-2">
-                    <input
-                      type="text"
-                      placeholder="Posez une question de conformité RH nationale ou demandez un audit d'accréditations..."
-                      className="flex-1 bg-white p-3.5 border border-slate-200/80 rounded-2xl text-slate-800 text-xs focus:outline-none"
-                      onKeyDown={(e) => { if (e.key === "Enter") alert("Utilisez le badge flottant intelligent en bas à droite pour exécuter la conversation en temps réel avec le grand LLM."); }}
-                    />
-                    <button onClick={() => alert("Utilisez le badge flottant intelligent en bas à droite pour exécuter la conversation en temps réel avec le grand LLM.")} className="px-5 bg-[#0052CC] text-white font-bold rounded-2xl text-xs hover:bg-[#0066FF]">
-                      Demander à ARHI
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <ArhiAssistant
+                currentUser={currentUser}
+                documents={documents}
+                employees={employees}
+                agencies={agencies}
+                voirToutActive={voirToutActive}
+              />
             </SecurityGate>
           )}
 
@@ -611,7 +598,7 @@ export default function App() {
           {currentTab === "trash" && (
             <SecurityGate permission="DOCUMENT_DELETE" currentUser={currentUser}>
               <TrashView
-                deletedDocs={documents.filter(d => d.isDeleted)}
+                deletedDocs={trashedDocuments}
                 employees={employees}
                 onRestore={handleRestoreDocument}
                 onPermanentDelete={handlePermanentDelete}
@@ -693,11 +680,10 @@ export default function App() {
             </div>
           )}
 
+          </div>
+          </div>
         </main>
       </div>
-
-      {/* Floating chatbot assistant connected directly to the express backend endpoint */}
-      <ChatbotPanel />
 
       {inspectingCard && (
         <div className="fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center z-50 p-4">
@@ -829,6 +815,7 @@ export default function App() {
         setCurrentTab={navigateToTab}
         currentUser={currentUser}
         pendingRequestsCount={accessRequests.filter(r => r.status === "pending").length}
+        onLogout={handleLogout}
       />
     </div>
   );

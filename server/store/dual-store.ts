@@ -17,6 +17,13 @@ export class DualStoreError extends Error {
   }
 }
 
+/**
+ * Enregistrement utilisateur tel que stocké (JSON + PostgreSQL).
+ * Les collections sont typées en `Record<string, unknown>` : on conserve ici
+ * l'accès souple aux champs métier tout en garantissant l'identifiant.
+ */
+export type StoreUser = Record<string, any> & { id: string };
+
 export type HealthStatus = {
   pg: "ok" | "down";
   json: "ok" | "error";
