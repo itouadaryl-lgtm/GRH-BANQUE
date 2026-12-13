@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import ExportButton from "./ExportButton";
 import PrintButton from "./PrintButton";
 import DocumentViewer from "./DocumentViewer";
+import RecordCard, { RecordGrid } from "./RecordCard";
 
 interface DocumentsViewProps {
   currentUser: any;
@@ -546,124 +547,69 @@ export default function DocumentsView({
         </div>
       </div>
 
-      {/* Main documents table list */}
-      <div className="bg-white border border-slate-100 rounded-3xl overflow-hidden shadow-[0_4px_25px_rgba(0,0,0,0.01)]">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-650 min-w-[#805px]">
-            <thead>
-              <tr className="bg-slate-50 uppercase text-[9px] font-bold tracking-widest text-[#71717a] border-b border-slate-100">
-                <th className="py-4 px-6">Nom de l'archive</th>
-                <th className="py-4 px-4">Catégorie Mère</th>
-                <th className="py-4 px-4">Type Spécifique</th>
-                <th className="py-4 px-4">Titulaire RH</th>
-                <th className="py-4 px-4">Date de dépôt</th>
-                <th className="py-4 px-3">Taille</th>
-                <th className="py-4 px-6 text-right">Registre Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 font-semibold text-slate-705 bg-white">
-              {filteredDocs.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="text-center py-16 text-slate-450 bg-white">
-                    <Icons.FileX2 className="w-10 h-10 text-slate-350 mx-auto mb-2" />
-                    Aucune archive correspondante dans les serveurs de Libreville.
-                  </td>
-                </tr>
-              ) : (
-                filteredDocs.map((doc) => {
-                  const docTypeObj = documentTypes.find(t => t.id === doc.documentTypeId);
-                  const catObj = categories.find(c => c.id === docTypeObj?.categoryId);
-                  const empObj = employees.find(e => e.id === doc.employeeId);
+      {/* Registre GED — cartes premium */}
+      <RecordGrid
+        isEmpty={filteredDocs.length === 0}
+        emptyIcon={Icons.FileX2}
+        emptyTitle="Aucune archive correspondante dans les serveurs de Libreville."
+        emptyHint="Ajustez les filtres ou versez une nouvelle pièce documentaire."
+      >
+        {filteredDocs.map((doc) => {
+          const docTypeObj = documentTypes.find(t => t.id === doc.documentTypeId);
+          const catObj = categories.find(c => c.id === docTypeObj?.categoryId);
+          const empObj = employees.find(e => e.id === doc.employeeId);
+          const canDelete = ["SUPER_ADMIN", "DRH", "RH_MANAGER"].includes(currentUser?.roleName);
+          const accent = docTypeObj?.iconColor === "green-500" ? "green"
+            : docTypeObj?.iconColor === "rose-500" ? "rose"
+            : docTypeObj?.iconColor === "purple-500" ? "purple"
+            : "blue";
 
-                  const colorMap: any = {
-                    "blue-500": "bg-[#0052CC]/10 text-[#0052CC] border-[#0052CC]/15",
-                    "green-500": "bg-[#00C853]/10 text-[#00C853] border-[#00C853]/15",
-                    "amber-500": "bg-amber-100/60 text-amber-600 border-amber-200/50",
-                    "rose-500": "bg-[#FF3B30]/10 text-[#FF3B30] border-[#FF3B30]/15",
-                    "purple-500": "bg-purple-100/60 text-purple-700 border-purple-200/50",
-                    "indigo-500": "bg-indigo-100/60 text-indigo-700 border-indigo-200/50",
-                    "teal-500": "bg-teal-100/60 text-teal-700 border-teal-200/50",
-                    "cyan-500": "bg-cyan-100/60 text-cyan-700 border-cyan-200/50"
-                  };
-                  
-                  const borderBadge = colorMap[docTypeObj?.iconColor || "blue-500"] || "bg-slate-100 text-slate-605 border-slate-200";
-
-                  return (
-                    <tr key={doc.id} className="hover:bg-slate-50/50 transition-colors">
-                      <td className="py-4 px-6 font-bold text-slate-900 flex items-center gap-3.5">
-                        <Icons.FileText className="w-4.5 h-4.5 text-[#0052CC] shrink-0" />
-                        <div>
-                          <p className="text-slate-800 hover:text-[#0052CC]">{doc.originalFileName}</p>
-                          <span className="text-[9.5px] text-slate-400 font-normal mt-0.5 block">{doc.description || "Aucune note d'archivage"}</span>
-                        </div>
-                      </td>
-                      <td className="py-4 px-4 text-slate-500">
-                        <span className="px-2.5 py-1 bg-slate-50 text-slate-650 rounded-lg text-[10px] border border-slate-200">
-                          {catObj?.name || "Général"}
-                        </span>
-                      </td>
-                      <td className="py-4 px-4">
-                        <span className={`px-2.5 py-1 rounded-lg text-[9.5px] font-bold border ${borderBadge}`}>
-                          {docTypeObj?.name || "Standard Banque"}
-                        </span>
-                      </td>
-                      <td className="py-4 px-4">
-                        <div className="flex items-center gap-2">
-                          <img src={empObj?.photoUrl} className="w-6 h-6 rounded-full object-cover border border-slate-200/50" alt="" />
-                          <span className="text-slate-700 font-bold font-sans">{empObj?.fullName || "Aimé Mbili"}</span>
-                        </div>
-                      </td>
-                      <td className="py-4 px-4 text-slate-450 font-mono">
-                        {new Date(doc.uploadDate).toLocaleDateString("fr-FR")} {new Date(doc.uploadDate).toTimeString().substr(0,5)}
-                      </td>
-                      <td className="py-4 px-3 font-mono text-slate-500">
-                        {(doc.fileSize / (1024 * 1024)).toFixed(2)} MB
-                      </td>
-                      <td className="py-4 px-6 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            title="Visualiser cette archive"
-                            onClick={() => setViewingDoc(doc)}
-                            className="p-1.5 border border-slate-200 bg-slate-50 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
-                          >
-                            <Icons.Eye className="w-3.5 h-3.5" />
-                          </button>
-
-                          <button
-                            title="Télécharger cette archive PDF"
-                            onClick={() => handleDownloadDocPDF(doc)}
-                            className="p-1.5 border border-slate-200 bg-slate-50 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
-                          >
-                            <Icons.Download className="w-3.5 h-3.5" />
-                          </button>
-
-                          <button
-                            title="Imprimer cette archive"
-                            onClick={() => handlePrintDocPDF(doc)}
-                            className="p-1.5 border border-slate-200 bg-slate-50 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
-                          >
-                            <Icons.Printer className="w-3.5 h-3.5" />
-                          </button>
-                          
-                          {["SUPER_ADMIN", "DRH", "RH_MANAGER"].includes(currentUser?.roleName) && (
-                            <button
-                              title="Placer à la corbeille centrale"
-                              onClick={() => setDeletingDoc(doc)}
-                              className="p-1.5 border border-red-200 rounded-lg text-[#FF3B30] hover:bg-[#FF3B30]/5 transition-all cursor-pointer"
-                            >
-                              <Icons.Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+          return (
+            <RecordCard
+              key={doc.id}
+              eyebrow={docTypeObj?.name || "Standard Banque"}
+              title={doc.originalFileName}
+              subtitle={doc.description || "Aucune note d'archivage"}
+              icon={Icons.FileText}
+              accent={accent}
+              badges={[
+                { label: catObj?.name || "Général", tone: "slate" },
+                { label: `${(doc.fileSize / (1024 * 1024)).toFixed(2)} MB`, tone: "blue" },
+              ]}
+              meta={[
+                { icon: Icons.UserRound, label: "Titulaire RH", value: empObj?.fullName || "Non rattaché" },
+                {
+                  icon: Icons.CalendarDays,
+                  label: "Date de dépôt",
+                  value: `${new Date(doc.uploadDate).toLocaleDateString("fr-FR")} ${new Date(doc.uploadDate).toTimeString().substr(0, 5)}`,
+                  mono: true,
+                },
+                { icon: Icons.Hash, label: "ID Archive", value: doc.id, mono: true },
+                {
+                  icon: Icons.ShieldCheck,
+                  label: "Contrôle SHA-256",
+                  value: String(doc.checksum || "—").slice(0, 16),
+                  mono: true,
+                },
+              ]}
+              actions={[
+                { key: "view", label: "Visualiser", icon: Icons.Eye, onClick: () => setViewingDoc(doc), tone: "primary" },
+                {
+                  key: "download",
+                  label: "PDF",
+                  icon: Icons.Download,
+                  onClick: () => handleDownloadDocPDF(doc),
+                  disabled: isDownloadingId === doc.id,
+                },
+                { key: "print", label: "Imprimer", icon: Icons.Printer, onClick: () => handlePrintDocPDF(doc) },
+                ...(canDelete
+                  ? [{ key: "delete", label: "Corbeille", icon: Icons.Trash2, onClick: () => setDeletingDoc(doc), tone: "danger" as const }]
+                  : []),
+              ]}
+            />
+          );
+        })}
+      </RecordGrid>
 
       {/* Floating Modal for File Upload & Indexing */}
       {showUploadModal && (

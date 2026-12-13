@@ -5,6 +5,7 @@
 
 import React from "react";
 import * as Icons from "lucide-react";
+import RecordCard, { RecordGrid } from "./RecordCard";
 
 interface TrashViewProps {
   deletedDocs: any[];
@@ -44,82 +45,76 @@ export default function TrashView({ deletedDocs, employees, onRestore, onPermane
         </div>
       </div>
 
-      {/* Soft deleted files list */}
-      <div className="bg-white border border-slate-100 rounded-3xl overflow-hidden shadow-sm">
-        <div className="p-6 bg-slate-50/50 border-b border-slate-150 flex items-center justify-between">
-          <span className="text-xs font-black text-slate-800">{deletedDocs.length} documents en cours de rétention</span>
-          <span className="text-[10px] text-slate-400 font-mono font-bold uppercase tracking-wider">Purge planifiée à minuit</span>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-600 min-w-[#700px]">
-            <thead className="bg-[#F8FAFC] uppercase text-[9px] font-extrabold tracking-widest text-slate-400 border-b border-slate-150">
-              <tr>
-                <th className="py-4 px-6">Nom du document</th>
-                <th className="py-4 px-4">Supprimé par</th>
-                <th className="py-4 px-4">Date de suppression</th>
-                <th className="py-4 px-4">Rétention restante</th>
-                <th className="py-4 px-6 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 font-semibold bg-white text-slate-700">
-              {deletedDocs.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="text-center py-16 text-slate-400 font-bold">
-                    <Icons.Briefcase className="w-10 h-10 text-slate-200 mx-auto mb-3" />
-                    Aucun document en rétention. La corbeille est propre.
-                  </td>
-                </tr>
-              ) : (
-                deletedDocs.map((doc) => {
-                  return (
-                    <tr key={doc.id} className="hover:bg-slate-50/30 transition-colors">
-                      <td className="py-4 px-6 font-bold text-slate-900 flex items-center gap-3">
-                        <Icons.FileText className="w-4 h-4 text-[#0052CC]/60 shrink-0" />
-                        {doc.originalFileName}
-                      </td>
-                      <td className="py-4 px-4 font-bold text-slate-800">
-                        <div className="flex items-center gap-2">
-                          <span className="w-2 h-2 rounded-full bg-slate-400 animate-pulse" />
-                          Aimé Mbili
-                        </div>
-                      </td>
-                      <td className="py-4 px-4 text-slate-500 font-mono">
-                        {new Date(doc.deletedAt || "").toLocaleDateString("fr-FR")} {new Date(doc.deletedAt || "").toTimeString().substr(0, 5)}
-                      </td>
-                      <td className="py-4 px-4">
-                        <span className="px-2.5 py-1 bg-red-50 text-[#FF3B30] border border-red-100 rounded-lg text-[10px] font-bold">
-                          29 jours restants
-                        </span>
-                      </td>
-                      <td className="py-4 px-6 text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <button
-                            onClick={() => onRestore(doc.id)}
-                            className="px-3.5 py-2 bg-slate-50 hover:bg-[#0052CC] hover:text-white text-[#0052CC] font-bold border border-slate-200 rounded-xl text-[11.5px] transition-colors cursor-pointer"
-                          >
-                            Restaurer
-                          </button>
-                          <button
-                            onClick={() => {
-                              if (confirm(`Action irréversible : voulez-vous supprimer définitivement "${doc.originalFileName}" des disques d'archivage d'AFG BANK ?`)) {
-                                onPermanentDelete(doc.id);
-                              }
-                            }}
-                            className="px-3.5 py-2 bg-red-50 hover:bg-[#FF3B30] hover:text-white text-[#FF3B30] font-bold border border-red-100 rounded-xl text-[11.5px] transition-all cursor-pointer"
-                          >
-                            Définitif
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+      {/* Corbeille — cartes premium */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="text-xs font-black text-slate-800">{deletedDocs.length} documents en cours de rétention</span>
+        <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">Purge planifiée à minuit</span>
       </div>
+
+      <RecordGrid
+        isEmpty={deletedDocs.length === 0}
+        emptyIcon={Icons.Briefcase}
+        emptyTitle="Aucun document en rétention. La corbeille est propre."
+        emptyHint="Les archives supprimées apparaîtront ici pendant 30 jours."
+      >
+        {deletedDocs.map((doc) => {
+          const deletedAt = doc.deletedAt ? new Date(doc.deletedAt) : null;
+          const daysLeft = deletedAt
+            ? Math.max(0, 30 - Math.floor((Date.now() - deletedAt.getTime()) / 86_400_000))
+            : 30;
+          const deletedBy =
+            employees.find((e) => e.id === doc.deletedByUserId)?.fullName || "Administrateur";
+
+          return (
+            <RecordCard
+              key={doc.id}
+              eyebrow="Archive en rétention"
+              title={doc.originalFileName}
+              subtitle={doc.description || "Aucune note d'archivage"}
+              icon={Icons.FileText}
+              accent="rose"
+              badges={[{ label: `${daysLeft} j restants`, tone: daysLeft <= 7 ? "rose" : "amber" }]}
+              meta={[
+                { icon: Icons.UserRound, label: "Supprimé par", value: deletedBy },
+                {
+                  icon: Icons.CalendarDays,
+                  label: "Date de suppression",
+                  value: deletedAt
+                    ? `${deletedAt.toLocaleDateString("fr-FR")} ${deletedAt.toTimeString().substr(0, 5)}`
+                    : "—",
+                  mono: true,
+                },
+                { icon: Icons.Hash, label: "ID Archive", value: doc.id, mono: true },
+                { icon: Icons.Clock, label: "Rétention", value: "30 jours", mono: true },
+              ]}
+              actions={[
+                {
+                  key: "restore",
+                  label: "Restaurer",
+                  icon: Icons.RotateCcw,
+                  onClick: () => onRestore(doc.id),
+                  tone: "success",
+                },
+                {
+                  key: "purge",
+                  label: "Définitif",
+                  icon: Icons.Trash2,
+                  onClick: () => {
+                    if (
+                      confirm(
+                        `Action irréversible : voulez-vous supprimer définitivement "${doc.originalFileName}" des disques d'archivage d'AFG BANK ?`
+                      )
+                    ) {
+                      onPermanentDelete(doc.id);
+                    }
+                  },
+                  tone: "danger",
+                },
+              ]}
+            />
+          );
+        })}
+      </RecordGrid>
     </div>
   );
 }

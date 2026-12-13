@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import ExportButton from "./ExportButton";
 import PrintButton from "./PrintButton";
 import ImportButton from "./ImportButton";
+import RecordCard, { RecordGrid } from "./RecordCard";
 
 
 interface EmployeesViewProps {
@@ -379,115 +380,87 @@ export default function EmployeesView({
         </div>
       </div>
 
-      {/* Table Index des Salaries */}
-      <div className="bg-white border border-slate-100 rounded-3xl overflow-hidden shadow-[0_4px_25px_rgba(0,0,0,0.01)]">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-600 min-w-[#950px]">
-            <thead>
-              <tr className="bg-slate-50 uppercase text-[9px] font-bold tracking-widest text-[#71717a] border-b border-slate-100">
-                <th className="py-4 px-6 w-12 text-center">
-                  <input
-                    type="checkbox"
-                    checked={filteredEmployees.length > 0 && selectedIds.length === filteredEmployees.length}
-                    onChange={handleSelectAll}
-                    className="w-4 h-4 rounded text-[#0052CC] focus:ring-[#0052CC] border-slate-300"
-                  />
-                </th>
-                <th className="py-4 px-4 w-28">Matricule</th>
-                <th className="py-4 px-4 w-16">Photo</th>
-                <th className="py-4 px-4">Nom complet</th>
-                <th className="py-4 px-4">Département</th>
-                <th className="py-4 px-4 font-mono">Fiche/Poste</th>
-                <th className="py-4 px-4 font-mono">Email</th>
-                <th className="py-4 px-4 w-28">Statut</th>
-                <th className="py-4 px-6 text-right w-64">Actions RH</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 font-semibold text-slate-700 bg-white">
-              {filteredEmployees.length === 0 ? (
-                <tr>
-                  <td colSpan={9} className="text-center py-16 text-slate-450 bg-white leading-relaxed">
-                    <Icons.UserX className="w-10 h-10 text-slate-300 mx-auto mb-2" />
-                    Aucun collaborateur inscrit dans cette direction.
-                  </td>
-                </tr>
-              ) : (
-                filteredEmployees.map((emp) => {
-                  const statusColors = {
-                    ACTIVE: "bg-[#00C853]/10 text-[#00C853] border-[#00C853]/15",
-                    RETIRED: "bg-slate-100 text-slate-650 border-slate-200",
-                    ON_LEAVE: "bg-[#0A84FF]/10 text-[#0A84FF] border-[#0A84FF]/15",
-                    SUSPENDED: "bg-[#FF3B30]/10 text-[#FF3B30] border-[#FF3B30]/15"
-                  } as any;
-
-                  const isChecked = selectedIds.includes(emp.id);
-
-                  return (
-                    <tr key={emp.id} className={`hover:bg-slate-50/50 transition-colors ${isChecked ? "bg-slate-50/80" : ""}`}>
-                      <td className="py-4 px-6 text-center">
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={() => handleRowCheckbox(emp.id)}
-                          className="w-4 h-4 rounded text-[#0052CC] focus:ring-[#0052CC] border-slate-300"
-                        />
-                      </td>
-                      <td className="py-4 px-4 font-mono text-slate-450 font-bold">
-                        {emp.matricule}
-                      </td>
-                      <td className="py-4 px-4">
-                        <img
-                          src={emp.photoUrl || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&q=80&w=150"}
-                          alt=""
-                          className="w-9 h-9 rounded-xl border border-slate-200 object-cover bg-slate-50"
-                        />
-                      </td>
-                      <td className="py-4 px-4 text-slate-900 font-bold font-display">
-                        {emp.fullName}
-                      </td>
-                      <td className="py-4 px-4 text-slate-600 font-semibold">{emp.department}</td>
-                      <td className="py-4 px-4 text-slate-500 font-medium">{emp.position}</td>
-                      <td className="py-4 px-4 text-slate-400 font-mono font-medium">{emp.email}</td>
-                      <td className="py-4 px-4">
-                        <span className={`px-2.5 py-1 rounded-lg text-[9.5px] font-bold border ${statusColors[emp.status] || "bg-zinc-800 text-slate-400 border-zinc-700"}`}>
-                          {String(emp.status).toLowerCase() === "active" ? "Actif" : String(emp.status).toLowerCase() === "inactive" ? "Inactif" : "Suspendu"}
-                        </span>
-                      </td>
-                      <td className="py-4 px-6 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            onClick={() => handleOpenCard(emp.id)}
-                            title="Badge Professionnel"
-                            className="p-2 bg-slate-100 hover:bg-[#0052CC]/10 text-slate-600 hover:text-[#0052CC] rounded-xl transition-all cursor-pointer"
-                          >
-                            <Icons.IdCard className="w-4 h-4" />
-                          </button>
-                          
-                          <button
-                            onClick={() => handleEditClick(emp)}
-                            title="Modifier Collaborateur"
-                            className="p-2 bg-slate-100 hover:bg-emerald-50 hover:text-emerald-600 text-slate-600 rounded-xl transition-all cursor-pointer"
-                          >
-                            <Icons.Edit3 className="w-4 h-4" />
-                          </button>
-
-                          <button
-                            onClick={() => setDeletingEmployee(emp)}
-                            title="Révoquer Collaborateur"
-                            className="p-2 bg-slate-100 hover:bg-red-50 hover:text-red-600 text-slate-600 rounded-xl transition-all cursor-pointer"
-                          >
-                            <Icons.Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+      {/* Registre Collaborateurs — cartes premium */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <label className="flex cursor-pointer select-none items-center gap-2 text-[11px] font-bold text-slate-500">
+          <input
+            type="checkbox"
+            checked={filteredEmployees.length > 0 && selectedIds.length === filteredEmployees.length}
+            onChange={handleSelectAll}
+            className="h-4 w-4 cursor-pointer rounded border-slate-300 text-[#0052CC] focus:ring-[#0052CC]"
+          />
+          Tout sélectionner ({filteredEmployees.length})
+        </label>
+        <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-slate-400">
+          {filteredEmployees.length} fiche(s) affichée(s)
+        </span>
       </div>
+
+      <RecordGrid
+        isEmpty={filteredEmployees.length === 0}
+        emptyIcon={Icons.UserX}
+        emptyTitle="Aucun collaborateur inscrit dans cette direction."
+        emptyHint="Ajustez les filtres ou créez une nouvelle fiche collaborateur."
+      >
+        {filteredEmployees.map((emp) => {
+          const status = String(emp.status || "active").toLowerCase();
+          const statusMeta =
+            status === "active"
+              ? { label: "Actif", tone: "green" as const }
+              : status === "on_leave"
+                ? { label: "En congé", tone: "blue" as const }
+                : status === "suspended"
+                  ? { label: "Suspendu", tone: "rose" as const }
+                  : { label: "Inactif", tone: "slate" as const };
+          const isChecked = selectedIds.includes(emp.id);
+
+          return (
+            <RecordCard
+              key={emp.id}
+              selectable
+              selected={isChecked}
+              onToggleSelect={() => handleRowCheckbox(emp.id)}
+              eyebrow={`Matricule ${emp.matricule}`}
+              title={emp.fullName}
+              subtitle={emp.position}
+              avatarUrl={
+                emp.photoUrl ||
+                "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&q=80&w=150"
+              }
+              accent={statusMeta.tone === "rose" ? "rose" : statusMeta.tone === "green" ? "green" : "blue"}
+              badges={[statusMeta]}
+              meta={[
+                { icon: Icons.Building2, label: "Département", value: emp.department || "—" },
+                { icon: Icons.Mail, label: "Email pro", value: emp.email || "—", mono: true },
+                { icon: Icons.Phone, label: "Téléphone", value: emp.phone || "—", mono: true },
+                {
+                  icon: Icons.CalendarCheck,
+                  label: "Embauche",
+                  value: emp.hireDate ? new Date(emp.hireDate).toLocaleDateString("fr-FR") : "—",
+                  mono: true,
+                },
+              ]}
+              actions={[
+                {
+                  key: "badge",
+                  label: "Badge",
+                  icon: Icons.IdCard,
+                  onClick: () => handleOpenCard(emp.id),
+                  tone: "primary",
+                },
+                { key: "edit", label: "Modifier", icon: Icons.Edit3, onClick: () => handleEditClick(emp) },
+                {
+                  key: "delete",
+                  label: "Révoquer",
+                  icon: Icons.Trash2,
+                  onClick: () => setDeletingEmployee(emp),
+                  tone: "danger",
+                },
+              ]}
+            />
+          );
+        })}
+      </RecordGrid>
 
       {/* BARRE ACTIONS GROUPÉES FLOTTANTE PREMIUM */}
       {selectedIds.length > 0 && (
